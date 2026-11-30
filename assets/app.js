@@ -10,7 +10,7 @@
 
   /* 资源版本：本地静态页每次发布都得换 URL，否则浏览器会拿 max-age=600
      的旧副本 —— 改了样式/脚本却在页面上看不见，多半就是这一层。 */
-  var ASSET_V = '1.12.0';
+  var ASSET_V = '1.12.1';
 
   /* ---------------- 常量 ----------------
      SEED / 年份不再是脚本加载时就算好的常量：私人数据要等门禁脚本
@@ -6328,46 +6328,54 @@
     var maskOK = canAnimateVars();
     if (!maskOK && contract) return false;
     try {
-      root.style.setProperty('--reveal-r', contract ? R + 'px' : '0px');
       root.style.setProperty('--reveal-x', o.x + 'px');
       root.style.setProperty('--reveal-y', o.y + 'px');
-      root.style.setProperty('--reveal-max', R + 'px');
-      root.style.setProperty('--reveal-feather', (ms <= 300 ? 16 : 56) + 'px');
+      root.style.setProperty('--reveal-r', (contract ? R : 1) + 'px');
     } catch (e) { }
     root.classList.toggle('theme-reveal-contract', contract);
-    if (!maskOK) root.classList.add('theme-reveal-clip');
     root.classList.add('theme-switching');
     deferCharts = true;
-    var vt, revealAnim = null;
+    var vt;
     try { vt = document.startViewTransition(function () { apply(); }); }
     catch (e) { deferCharts = false; clearReveal(seq); return false; }
+
+    /* ★ 圆形揭示用 WAAPI 在 view-transition 伪元素上动画 clip-path 的 circle。
+       实测 --reveal-r 自定义属性在本机 Chrome 插值瞬跳、遮罩不扫；clip-path
+       是标准可动画属性，动画进度真实推进，圆形才看得见。
+       扩散（深→浅）：动画 new 层，圆 1px → R；
+       收缩（浅→深）：动画 old 层，圆 R → 1px，new 深色铺底。 */
+    var pseudo = contract ? '::view-transition-old(root)' : '::view-transition-new(root)';
+    var kf = [
+      { clipPath: 'circle(' + (contract ? R : 1) + 'px at ' + o.x + 'px ' + o.y + 'px)' },
+      { clipPath: 'circle(' + (contract ? 1 : R) + 'px at ' + o.x + 'px ' + o.y + 'px)' }
+    ];
+    var anim = null, timer = 0, cleaned = false;
+    function finish() {
+      if (cleaned) return;
+      cleaned = true;
+      if (anim) { try { anim.cancel(); } catch (e) { } anim = null; }
+      if (timer) { clearTimeout(timer); timer = 0; }
+      /* 强制拆掉全屏快照层，否则过渡一卡住整页（含魔方工作台）都点不了 */
+      if (vt && vt.skipTransition) { try { vt.skipTransition(); } catch (e) { } }
+      deferCharts = false;
+      clearReveal(seq);
+      clearTimeout(switchTheme._t3);
+      if (seq === revealSeq) crossFadeCharts(Math.max(240, Math.round(ms * 0.7)));
+    }
     vt.ready.then(function () {
-      var r0 = contract ? R + 'px' : '1px', r1 = contract ? '1px' : R + 'px';
-      var kf = maskOK
-        ? [{ '--reveal-r': r0 }, { '--reveal-r': r1 }]
-        : [{ clipPath: 'circle(0px at ' + o.x + 'px ' + o.y + 'px)' },
-           { clipPath: 'circle(' + R + 'px at ' + o.x + 'px ' + o.y + 'px)' }];
+      if (seq !== revealSeq || cleaned) return;
       try {
-        revealAnim = root.animate(kf, { duration: ms, easing: 'cubic-bezier(.22,.61,.36,1)',
-          fill: 'forwards', pseudoElement: '::view-transition-new(root)' });
+        anim = root.animate(kf, { duration: ms, easing: 'cubic-bezier(.22,.61,.36,1)',
+          fill: 'forwards', pseudoElement: pseudo });
       } catch (e) { }
-    }).catch(function () { });
-    var done = function () {
-      if (seq !== revealSeq) return;
-      deferCharts = false;
-      if (revealAnim) { try { revealAnim.cancel(); } catch (e) { } revealAnim = null; }
-      clearReveal(seq); clearTimeout(switchTheme._t3);
-      crossFadeCharts(Math.max(240, Math.round(ms * 0.7)));
-    };
-    vt.finished.then(done).catch(function () {
-      if (seq !== revealSeq) return;
-      deferCharts = false;
-      if (revealAnim) { try { revealAnim.cancel(); } catch (e) { } }
-      clearReveal(seq); clearTimeout(switchTheme._t3);
-    });
-    switchTheme._t3 = setTimeout(function () { if (deferCharts && seq === revealSeq) done(); }, ms + 900);
+      timer = setTimeout(finish, ms + 60);
+    }).catch(function () { finish(); });
+    vt.finished.then(function () { /* 不提前收尾：它不等 clip-path WAAPI */ }).catch(function () { });
+    /* 硬兜底：rAF/VT 卡住或页面隐藏时强制收尾，保证覆盖层一定消失 */
+    switchTheme._t3 = setTimeout(finish, ms + 500);
     return true;
   }
+
   function switchTheme(next, animate, origin) {
     var root = document.documentElement;
     var cur = root.getAttribute('data-theme');

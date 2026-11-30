@@ -728,6 +728,10 @@ node server/server.js
 
 - **v1.12.0**（11-30）深浅切换重做为 View Transitions 圆形揭示：从点击点扩散（深→浅）/ 收缩（浅→深），56px 羽化边缘；canvas 图表用旧画面快照线性淡出，不重建 DOM；新增 auto/light/dark 三种偏好并跟随系统，首帧脚本防闪。三层降级 + reduced-motion 压到 280ms。
 
+#### 1.12.1 · 圆形揭示修复
+
+- **v1.12.1**（11-30）修复两处：① 圆形揭示之前看不到——`--reveal-r` 自定义属性在 Chrome 上 WAAPI 插值会瞬跳、遮罩不扫，改用 WAAPI 直接动画 view-transition 伪元素的 `clip-path: circle()`，实测半径逐帧真实变化；② 切换后整页（含魔方工作台）点不动——VT 覆盖层在 `finished` 不 resolve 时残留，收尾强制 `skipTransition()` 并加硬兜底定时器。
+
 ---
 ## v1.1.0 · 十七项细节修正（2026-11-18）
 

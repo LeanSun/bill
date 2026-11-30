@@ -3187,59 +3187,33 @@ html.theme-morph *::after {
    深 → 浅 = 扩散（新层圆内可见，r 从 1px 长到 R）。
    JS 把 --reveal-x/y/max/feather 写到 <html>，用 WAAPI 只动画 --reveal-r。
    ============================================================ */
-@property --reveal-r { syntax: "<length>"; inherits: true; initial-value: 0px; }
-
-/* 1) 关掉 VT 默认 cross-fade：否则新旧两张整页快照互相淡入，圆边会糊 */
+/* 圆形揭示：用 clip-path 在 view-transition 伪元素上做真实动画。
+   实测自定义属性 --reveal-r 的 WAAPI / @property 插值在本机 Chrome 上会瞬跳，
+   遮罩不跟着扫；clip-path 是标准可动画属性，WAAPI 动画进度真实推进。 */
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation: none !important;
   mix-blend-mode: normal;
   display: block;
 }
-/* 2) 禁掉浏览器给 group / image-pair 注入的默认 UA 动画：
-   它会在切换期间重描一遍元素边框，表现为"边框闪一下" */
 ::view-transition-group(root),
 ::view-transition-image-pair(root) { animation: none !important; }
-/* 3) new 层：56px 羽化径向遮罩（圆内可见）。不加 opacity / drop-shadow：
-   半透明叠加会出双影，柔光只在切换期间存在会把圆角边框多描一圈。 */
+/* 默认（深→浅扩散）：new 层（浅色）圆内可见，圆从点击点长到全屏 */
 ::view-transition-new(root) {
   z-index: 2;
-  -webkit-mask-image: radial-gradient(circle var(--reveal-r) at var(--reveal-x,50%) var(--reveal-y,50%),
-    #000 calc(100% - var(--reveal-feather,56px)), rgba(0,0,0,0) 100%);
-  mask-image: radial-gradient(circle var(--reveal-r) at var(--reveal-x,50%) var(--reveal-y,50%),
-    #000 calc(100% - var(--reveal-feather,56px)), rgba(0,0,0,0) 100%);
+  clip-path: circle(var(--reveal-r, 0px) at var(--reveal-x,50%) var(--reveal-y,50%));
 }
-/* 4) old 层用互补遮罩（圆内透明、圆外不透明），两层 alpha 和为 1，
-   任意像素只由一层主导，羽化带里才不会有双影 / 细长条边缘被重描。 */
-::view-transition-old(root) {
-  z-index: 1;
-  -webkit-mask-image: radial-gradient(circle var(--reveal-r) at var(--reveal-x,50%) var(--reveal-y,50%),
-    rgba(0,0,0,0) calc(100% - var(--reveal-feather,56px)), #000 100%);
-  mask-image: radial-gradient(circle var(--reveal-r) at var(--reveal-x,50%) var(--reveal-y,50%),
-    rgba(0,0,0,0) calc(100% - var(--reveal-feather,56px)), #000 100%);
-}
-/* 浅 → 深（收缩）：new / old 遮罩互换，仍是互补关系 */
+::view-transition-old(root) { z-index: 1; }
+/* 浅→深收缩：new 层（深色）铺满作底，old 层（浅色）用 clip-path 把圆收拢到点击点 */
 html.theme-reveal-contract::view-transition-new(root) {
-  -webkit-mask-image: radial-gradient(circle var(--reveal-r) at var(--reveal-x,50%) var(--reveal-y,50%),
-    rgba(0,0,0,0) calc(100% - var(--reveal-feather,56px)), #000 100%);
-  mask-image: radial-gradient(circle var(--reveal-r) at var(--reveal-x,50%) var(--reveal-y,50%),
-    rgba(0,0,0,0) calc(100% - var(--reveal-feather,56px)), #000 100%);
+  z-index: 1;
+  clip-path: none;
 }
 html.theme-reveal-contract::view-transition-old(root) {
-  -webkit-mask-image: radial-gradient(circle var(--reveal-r) at var(--reveal-x,50%) var(--reveal-y,50%),
-    #000 calc(100% - var(--reveal-feather,56px)), rgba(0,0,0,0) 100%);
-  mask-image: radial-gradient(circle var(--reveal-r) at var(--reveal-x,50%) var(--reveal-y,50%),
-    #000 calc(100% - var(--reveal-feather,56px)), rgba(0,0,0,0) 100%);
+  z-index: 2;
+  clip-path: circle(var(--reveal-r, 0px) at var(--reveal-x,50%) var(--reveal-y,50%));
 }
-/* 无 @property 的兜底：new 层用 clip-path 硬圆（只有扩散方向，收缩由 JS 回退插值） */
-html.theme-reveal-clip::view-transition-new(root) {
-  -webkit-mask-image: none; mask-image: none;
-  clip-path: circle(0px at var(--reveal-x,50%) var(--reveal-y,50%));
-}
-html.theme-reveal-clip::view-transition-old(root) {
-  -webkit-mask-image: none; mask-image: none;
-}
-
+html.theme-reveal-clip::view-transition-new(root) { clip-path: circle(0px at var(--reveal-x,50%) var(--reveal-y,50%)); }
 /* 切换期间关掉 DOM 层逐元素 transition：按钮常驻 hover 过渡会在变量改变时
    一次触发几百条 transition，既掉帧又和 VT 抢合成。只关 transition，不动 animation。 */
 html.theme-switching *,
