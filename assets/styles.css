@@ -3187,9 +3187,13 @@ html.theme-morph *::after {
    深 → 浅 = 扩散（新层圆内可见，r 从 1px 长到 R）。
    JS 把 --reveal-x/y/max/feather 写到 <html>，用 WAAPI 只动画 --reveal-r。
    ============================================================ */
-/* 圆形揭示：用 clip-path 在 view-transition 伪元素上做真实动画。
-   实测自定义属性 --reveal-r 的 WAAPI / @property 插值在本机 Chrome 上会瞬跳，
-   遮罩不跟着扫；clip-path 是标准可动画属性，WAAPI 动画进度真实推进。 */
+/* ============================================================
+   圆形揭示（与 cuber-statistics 同款）：深浅切换时以点击点为圆心，
+   浅→深收缩、深→浅扩散，56px 羽化边缘。半径 --reveal-r 用 @property
+   注册成 <length> 后可被 WAAPI 插值；old/new 两层用互补的径向遮罩，
+   羽化带里两层 alpha 和为 1，任意像素只由一层主导，不叠双影。
+   ============================================================ */
+@property --reveal-r { syntax: "<length>"; inherits: true; initial-value: 0px; }
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation: none !important;
@@ -3198,22 +3202,41 @@ html.theme-morph *::after {
 }
 ::view-transition-group(root),
 ::view-transition-image-pair(root) { animation: none !important; }
-/* 默认（深→浅扩散）：new 层（浅色）圆内可见，圆从点击点长到全屏 */
+/* new 层：圆内可见（扩散方向）。柔化全交给 56px 羽化带，不加 opacity / drop-shadow */
 ::view-transition-new(root) {
   z-index: 2;
-  clip-path: circle(var(--reveal-r, 0px) at var(--reveal-x,50%) var(--reveal-y,50%));
+  -webkit-mask-image: radial-gradient(circle var(--reveal-r) at var(--reveal-x,50%) var(--reveal-y,50%),
+    #000 calc(100% - var(--reveal-feather,56px)), rgba(0,0,0,0) 100%);
+  mask-image: radial-gradient(circle var(--reveal-r) at var(--reveal-x,50%) var(--reveal-y,50%),
+    #000 calc(100% - var(--reveal-feather,56px)), rgba(0,0,0,0) 100%);
 }
-::view-transition-old(root) { z-index: 1; }
-/* 浅→深收缩：new 层（深色）铺满作底，old 层（浅色）用 clip-path 把圆收拢到点击点 */
-html.theme-reveal-contract::view-transition-new(root) {
+/* old 层：互补遮罩（圆内透明、圆外不透明） */
+::view-transition-old(root) {
   z-index: 1;
-  clip-path: none;
+  -webkit-mask-image: radial-gradient(circle var(--reveal-r) at var(--reveal-x,50%) var(--reveal-y,50%),
+    rgba(0,0,0,0) calc(100% - var(--reveal-feather,56px)), #000 100%);
+  mask-image: radial-gradient(circle var(--reveal-r) at var(--reveal-x,50%) var(--reveal-y,50%),
+    rgba(0,0,0,0) calc(100% - var(--reveal-feather,56px)), #000 100%);
+}
+/* 浅→深收缩：new/old 遮罩互换，仍是互补关系 */
+html.theme-reveal-contract::view-transition-new(root) {
+  -webkit-mask-image: radial-gradient(circle var(--reveal-r) at var(--reveal-x,50%) var(--reveal-y,50%),
+    rgba(0,0,0,0) calc(100% - var(--reveal-feather,56px)), #000 100%);
+  mask-image: radial-gradient(circle var(--reveal-r) at var(--reveal-x,50%) var(--reveal-y,50%),
+    rgba(0,0,0,0) calc(100% - var(--reveal-feather,56px)), #000 100%);
 }
 html.theme-reveal-contract::view-transition-old(root) {
-  z-index: 2;
-  clip-path: circle(var(--reveal-r, 0px) at var(--reveal-x,50%) var(--reveal-y,50%));
+  -webkit-mask-image: radial-gradient(circle var(--reveal-r) at var(--reveal-x,50%) var(--reveal-y,50%),
+    #000 calc(100% - var(--reveal-feather,56px)), rgba(0,0,0,0) 100%);
+  mask-image: radial-gradient(circle var(--reveal-r) at var(--reveal-x,50%) var(--reveal-y,50%),
+    #000 calc(100% - var(--reveal-feather,56px)), rgba(0,0,0,0) 100%);
 }
-html.theme-reveal-clip::view-transition-new(root) { clip-path: circle(0px at var(--reveal-x,50%) var(--reveal-y,50%)); }
+/* 无 @property 的硬圆兜底 */
+html.theme-reveal-clip::view-transition-new(root) {
+  -webkit-mask-image: none; mask-image: none;
+  clip-path: circle(0px at var(--reveal-x,50%) var(--reveal-y,50%));
+}
+html.theme-reveal-clip::view-transition-old(root) { -webkit-mask-image: none; mask-image: none; }
 /* 切换期间关掉 DOM 层逐元素 transition：按钮常驻 hover 过渡会在变量改变时
    一次触发几百条 transition，既掉帧又和 VT 抢合成。只关 transition，不动 animation。 */
 html.theme-switching *,

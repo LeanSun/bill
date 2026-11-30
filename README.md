@@ -732,6 +732,10 @@ node server/server.js
 
 - **v1.12.1**（11-30）修复两处：① 圆形揭示之前看不到——`--reveal-r` 自定义属性在 Chrome 上 WAAPI 插值会瞬跳、遮罩不扫，改用 WAAPI 直接动画 view-transition 伪元素的 `clip-path: circle()`，实测半径逐帧真实变化；② 切换后整页（含魔方工作台）点不动——VT 覆盖层在 `finished` 不 resolve 时残留，收尾强制 `skipTransition()` 并加硬兜底定时器。
 
+#### 1.12.2 · 找回魔方数据 + 切换同款 cuber-statistics
+
+- **v1.12.2**（11-30）修复魔方数据全空：v1.12.0 插更新日志时把 cube.html 的内嵌脚本写坏了（`Unexpected token '}'`），整段脚本不执行导致数据渲染不出来；从 6a5128c 原始版重建并按正确 `{块}` 结构补回日志，脚本恢复执行、数据可读。深浅切换改回与 cuber-statistics 同款的径向羽化遮罩方案（56px 羽化边缘，非硬圆），并保留 `skipTransition()` 兜底防覆盖层卡住点击。
+
 ---
 ## v1.1.0 · 十七项细节修正（2026-11-18）
 

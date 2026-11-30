@@ -10,7 +10,7 @@
 
   /* 资源版本：本地静态页每次发布都得换 URL，否则浏览器会拿 max-age=600
      的旧副本 —— 改了样式/脚本却在页面上看不见，多半就是这一层。 */
-  var ASSET_V = '1.12.1';
+  var ASSET_V = '1.12.2';
 
   /* ---------------- 常量 ----------------
      SEED / 年份不再是脚本加载时就算好的常量：私人数据要等门禁脚本
@@ -6339,16 +6339,11 @@
     try { vt = document.startViewTransition(function () { apply(); }); }
     catch (e) { deferCharts = false; clearReveal(seq); return false; }
 
-    /* ★ 圆形揭示用 WAAPI 在 view-transition 伪元素上动画 clip-path 的 circle。
-       实测 --reveal-r 自定义属性在本机 Chrome 插值瞬跳、遮罩不扫；clip-path
-       是标准可动画属性，动画进度真实推进，圆形才看得见。
-       扩散（深→浅）：动画 new 层，圆 1px → R；
-       收缩（浅→深）：动画 old 层，圆 R → 1px，new 深色铺底。 */
-    var pseudo = contract ? '::view-transition-old(root)' : '::view-transition-new(root)';
-    var kf = [
-      { clipPath: 'circle(' + (contract ? R : 1) + 'px at ' + o.x + 'px ' + o.y + 'px)' },
-      { clipPath: 'circle(' + (contract ? 1 : R) + 'px at ' + o.x + 'px ' + o.y + 'px)' }
-    ];
+    /* ★ 与 cuber-statistics 同款：WAAPI 动画 --reveal-r 自定义属性，
+       配合 CSS 的径向羽化遮罩做圆形揭示（56px 羽化边缘，不是硬圆）。
+       扩散（深→浅）：new 层圆 1px→R；收缩（浅→深）：old 层圆 R→1px。 */
+    var r0 = contract ? R : 1, r1 = contract ? 1 : R;
+    var kf = [{ '--reveal-r': r0 + 'px' }, { '--reveal-r': r1 + 'px' }];
     var anim = null, timer = 0, cleaned = false;
     function finish() {
       if (cleaned) return;
