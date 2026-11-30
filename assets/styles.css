@@ -33,7 +33,7 @@
 @property --today-ink { syntax: "<color>"; inherits: true; initial-value: #e0992a; }
 @property --today-solid { syntax: "<color>"; inherits: true; initial-value: #e8a83c; }
 @property --today-on { syntax: "<color>"; inherits: true; initial-value: #3b2605; }
-@property --cat-food { syntax: "<color>"; inherits: true; initial-value: #6f8b1f; }
+@property --cat-food { syntax: "<color>"; inherits: true; initial-value: #f0af24; }
 @property --cat-daily { syntax: "<color>"; inherits: true; initial-value: #7f77dd; }
 @property --cat-travel { syntax: "<color>"; inherits: true; initial-value: #378add; }
 @property --cat-wear { syntax: "<color>"; inherits: true; initial-value: #d4537e; }
@@ -80,11 +80,8 @@
   /* 分类色板：这套值就是「恢复默认」回到的颜色，改这里等于改出厂配色。
      深浅两套同值 —— 配色自定义写的是同一个 :root 变量，两套主题本来就同色
 
-     v1.0.99 餐饮改用橄榄黄绿：原来的琥珀 #ba7517 和「今天」的琥珀
-     #e0992a 几乎一个色，日历上今日底色和餐饮胶囊糊成一片。现有色板
-     红(收入)/橙(今日)/蓝(交通)/紫(日常)/玫红(服饰)/亮青(娱乐) 已经占满，
-     黄绿是唯一的空档色相 —— 和谁都不撞，深浅两档各给适配的明度。 */
-  --cat-food: #6f8b1f;
+     v1.12.4 餐饮按用户指定改为暖金 #f0af24，深浅两档同值。 */
+  --cat-food: #f0af24;
   --cat-daily: #7f77dd;
   --cat-travel: #378add;
   --cat-wear: #d4537e;
@@ -143,7 +140,7 @@ html[data-theme="dark"] {
   --today-solid: #e0a33c;
   --today-on: #2c1c02;
   /* 深色底沿用同一套分类色：自定义配色本来就两端共用一份值 */
-  --cat-food: #a9c94a;
+  --cat-food: #f0af24;
   --cat-daily: #afa9ec;
   --cat-travel: #85b7eb;
   --cat-wear: #ed93b1;
@@ -3194,6 +3191,13 @@ html.theme-morph *::after {
    羽化带里两层 alpha 和为 1，任意像素只由一层主导，不叠双影。
    ============================================================ */
 @property --reveal-r { syntax: "<length>"; inherits: true; initial-value: 0px; }
+/* v1.12.4：尽量让 VT 快照伪元素不接管命中测试（部分浏览器有效）。Chrome 上
+   覆盖层仍会把点击收到根元素，连点主要由 app.js 的捕获阶段转发兜底。 */
+::view-transition,
+::view-transition-group(root),
+::view-transition-image-pair(root),
+::view-transition-old(root),
+::view-transition-new(root) { pointer-events: none; }
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation: none !important;

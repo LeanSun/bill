@@ -10,7 +10,7 @@
 
   /* 资源版本：本地静态页每次发布都得换 URL，否则浏览器会拿 max-age=600
      的旧副本 —— 改了样式/脚本却在页面上看不见，多半就是这一层。 */
-  var ASSET_V = '1.12.3';
+  var ASSET_V = '1.12.4';
 
   /* ---------------- 常量 ----------------
      SEED / 年份不再是脚本加载时就算好的常量：私人数据要等门禁脚本
@@ -342,7 +342,7 @@
       amber: v('--amber', '#f0a52a'),
       violet: v('--violet', '#8b5cf6'),
       sky: v('--sky', '#38a9e8'),
-      catFood: adapt(v('--cat-food', '#ffc000')),
+      catFood: adapt(v('--cat-food', '#f0af24')),
       catDaily: adapt(v('--cat-daily', '#490033')),
       catTravel: adapt(v('--cat-travel', '#264465')),
       catWear: adapt(v('--cat-wear', '#8b5cf6')),
@@ -383,7 +383,7 @@
      所以覆盖值只要写回 :root，图表、筛选滑块、明细条会一起换色。
      读写都走 localStorage，刷新/换设备（同浏览器）都记得。 */
   var CAT_COLOR_DEFS = [
-    { key: '餐饮', name: '餐饮', css: '--cat-food', def: '#6f8b1f' },
+    { key: '餐饮', name: '餐饮', css: '--cat-food', def: '#f0af24' },
     { key: '日常', name: '日常', css: '--cat-daily', def: '#490033' },
     { key: '交通', name: '交通', css: '--cat-travel', def: '#264465' },
     { key: '服饰', name: '服饰', css: '--cat-wear', def: '#8b5cf6' },
@@ -6309,6 +6309,26 @@
     if (btn) { var r = btn.getBoundingClientRect(); if (r.width) return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
     return { x: window.innerWidth / 2, y: window.innerHeight / 2 };
   }
+  /* v1.12.4：View Transitions 活跃期间 Chrome 会把整页命中测试收走 ——
+     elementFromPoint 变成 html、click 的 target 也变成 html，主题按钮在动画
+     那约 1 秒里连点没反应。CSS 给 ::view-transition 设 pointer-events:none
+     压不住这个行为（实测），所以在捕获阶段把「落在主题按钮矩形内、却没落到
+     按钮上」的那一下转发给按钮，复用原有点击处理，连点即刻生效。 */
+  document.addEventListener('click', function (e) {
+    if (!document.documentElement.classList.contains('theme-switching')) return;
+    var ids = ['themeBtn', 'themeBtnM'];
+    for (var i = 0; i < ids.length; i++) {
+      var b = document.getElementById(ids[i]);
+      if (!b) continue;
+      var r = b.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2) continue;
+      if (e.clientX < r.left || e.clientX > r.right ||
+          e.clientY < r.top || e.clientY > r.bottom) continue;
+      if (b === e.target || (e.target && b.contains(e.target))) return;
+      b.click();
+      return;
+    }
+  }, true);
   var revealSeq = 0;
   function clearReveal(seq) {
     if (seq != null && seq !== revealSeq) return;
@@ -6320,6 +6340,11 @@
     try { r.style.removeProperty('--theme-dur'); } catch (e) { }
   }
   function circleReveal(next, apply, o, ms) {
+    /* v1.12.4：连点先把上一轮完整收尾 —— cancel 旧 WAAPI、清旧兜底 timer、
+       复位 --reveal-* 与 theme-switching。否则两个动画会抢同一个 --reveal-r，
+       旧轮的 finish 还会误清新一轮的状态。随后新 startViewTransition 会自动
+       skip 旧 VT，圆形揭示以这次的点击点重新开始。 */
+    if (circleReveal._prev) { try { circleReveal._prev(); } catch (e) { } circleReveal._prev = null; }
     var root = document.documentElement;
     var seq = ++revealSeq;
     var W = window.innerWidth, H = window.innerHeight;
@@ -6354,11 +6379,15 @@
       if (timer) { clearTimeout(timer); timer = 0; }
       /* 强制拆掉全屏快照层，否则过渡一卡住整页（含魔方工作台）都点不了 */
       if (vt && vt.skipTransition) { try { vt.skipTransition(); } catch (e) { } }
+      /* 已被新一轮接管：只清自己的动画/timer，别动 deferCharts、class 和新兜底 */
+      if (seq !== revealSeq) return;
       deferCharts = false;
       clearReveal(seq);
       clearTimeout(switchTheme._t3);
+      if (circleReveal._prev === finish) circleReveal._prev = null;
       /* 不再 ghost 淡出：apply() 已同步重绘，新快照就是新配色 */
     }
+    circleReveal._prev = finish;
     vt.ready.then(function () {
       if (seq !== revealSeq || cleaned) return;
       try {

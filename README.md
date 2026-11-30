@@ -740,6 +740,10 @@ node server/server.js
 
 - **v1.12.3**（11-30）修复深浅切换时消费日历慢一拍：此前图表延后到 VT 结束后才重绘、并用旧画面快照淡出 630ms，导致页面已变深而日历格子还是浅色。改为在 View Transition 的快照回调里同步 `renderCharts(view,'theme')`，新快照直接拍到新配色，并移除 VT 路径的 ghost 淡出；实测日历 canvas 平均亮度在点击后 80ms 内即从 234 降到 47 并保持稳定。同时修复羽化遮罩动画的 `pseudoElement` 未定义（扩散扫 new 层、收缩扫 old 层）。
 
+#### 1.12.4 · 餐饮配色与连点换肤
+
+- **v1.12.4**（11-30）餐饮默认色统一为 `#f0af24`：浅色 / 深色 / `@property` 初始值 / 分类默认值与 `palette()` 兜底四处一起改，深浅两档同值。修复深浅切换不能连续点击：View Transitions 活跃期间 Chrome 会把整页命中测试收走，`elementFromPoint` 与 click 的 target 都变成根元素，主题按钮在约 1 秒动画里连点没反应；CSS 给 `::view-transition` 设 `pointer-events: none` 实测压不住，改为在捕获阶段把「落在主题按钮矩形内、却没落到按钮上」的点击转发给按钮，并在新一轮揭示开始前主动收尾上一轮（cancel 旧 WAAPI、清旧兜底 timer、复位 `--reveal-*` 与 `theme-switching`），避免两个动画抢同一个 `--reveal-r`、旧轮收尾误清新状态。实测连点 4 次、每次间隔 180ms 均能即时翻转。
+
 ---
 ## v1.1.0 · 十七项细节修正（2026-11-18）
 
