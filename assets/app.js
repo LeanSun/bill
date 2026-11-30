@@ -10,7 +10,7 @@
 
   /* 资源版本：本地静态页每次发布都得换 URL，否则浏览器会拿 max-age=600
      的旧副本 —— 改了样式/脚本却在页面上看不见，多半就是这一层。 */
-  var ASSET_V = '1.11.8';
+  var ASSET_V = '1.12.0';
 
   /* ---------------- 常量 ----------------
      SEED / 年份不再是脚本加载时就算好的常量：私人数据要等门禁脚本
@@ -68,21 +68,12 @@
      'theme'   v1.0.106 换肤专用：不重放入场，但颜色走 260ms 补间，
                配合 CSS 补间让 canvas 图表和板块同步柔和过渡。 */
   var RENDER_MODE = 'animate';
-  /* v1.8.5：420ms 的换肤偏慢，眼睛能跟住每一帧就显得拖；260ms 仍是补间，
-     但像"按一下开关"而不是"等一次动画"。CSS .theme-morph 与图表补间同源。 */
-  var THEME_FADE_MS = 100;
-  /* v1.0.106：需要在换肤时逐帧插值的主题色变量。
-     CSS @property 的 transition 在根元素自定义属性上实测不生效（会瞬跳），
-     所以由 JS 读新旧 computed 值、rAF 插值写到内联 style，到点后清除。 */
-  var THEME_VARS = ('--bg --bg-glow-1 --bg-glow-2 --surface --surface-2 --surface-3 ' +
-    '--border --border-strong --text --text-2 --muted --primary --primary-2 --primary-soft ' +
-    '--income --income-soft --expense --expense-soft --danger --danger-soft --amber --violet --sky ' +
-    '--weekend-ink --today-ink --today-solid --today-on --cat-food --cat-daily --cat-travel --cat-wear --cat-fun').split(' ');
+  /* v1.12.0: 换肤改走 View Transitions 圆形揭示；旧 rAF 逐帧插值常量已移除。 */
   /* 换肤时 ECharts 用 update 动画渐变到新配色，不重放生长入场；
      其余模式维持原样。三处 helper 集中管理，避免每个图表各写一套。 */
   function chartAnimOn()    { return RENDER_MODE !== 'instant'; }
   function chartAnimDur()   { return RENDER_MODE === 'theme' ? 0 : (RENDER_MODE === 'instant' ? 0 : 900); }
-  function chartAnimUpdate()    { return RENDER_MODE === 'theme' ? THEME_FADE_MS : (RENDER_MODE === 'instant' ? 0 : 560); }
+  function chartAnimUpdate()    { return RENDER_MODE === 'theme' ? 0 : (RENDER_MODE === 'instant' ? 0 : 560); }
 
   /* 名称归并：同一件事的多种写法收敛到一个词条，
      日历、排行、搜索、聚合全部按归并后的名字走 */
@@ -6224,64 +6215,191 @@
        1) 挂 .theme-morph 给全站统一 260ms 颜色补间；
        2) 只切 data-theme，不重建任何列表/卡片节点；
        3) 内联 --ink 就地改写；canvas 图表用 ECharts update 动画补间颜色。 */
-  function setTheme(t) {
-    if (t === state.theme) return;
-    var root = document.documentElement;
-    var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduce) { commitTheme(t); return; }
-    /* 连点两下时要把上一轮的内联覆盖收干净：留着的话下面读 to 会读回
-       自己写的中间色，两次颜色一样，页面就「卡」在中间态不动了 */
-    if (root.__themeTimer) {
-      cancelAnimationFrame(root.__themeTimer); root.__themeTimer = 0;
-      root.classList.remove('theme-morph');
-      THEME_VARS.forEach(function (n) { root.style.removeProperty(n); });
-    }
-    /* 1) 记录旧主题下每个色变量的计算值 */
-    var from = {}, to = {}, skip = {}, cs = getComputedStyle(root);
-    THEME_VARS.forEach(function (n) {
-      var raw = cs.getPropertyValue(n).trim();
-      /* rgba 变量丢失 alpha 会插值成实色，这些soft色面积小，留给CSS瞬时切换 */
-      skip[n] = /^rgba\(/.test(raw) || /rgba\(/.test(raw);
-      from[n] = parseColor(raw) || [0, 0, 0];
-    });
-    /* 2) 切到新主题（同时启动图表 ECharts 补间、iframe 换色） */
-    applyTheme(t, 'theme');
-    repaintThemeInk();
-    repaintPaintedSelects();
-    repaintYearBoard();
-    cubePing();
-    /* 3) 读新值，先把内联覆盖回旧值 —— 元素此刻仍显示旧主题色 */
-    cs = getComputedStyle(root);
-    THEME_VARS.forEach(function (n) {
-      to[n] = parseColor(cs.getPropertyValue(n).trim()) || from[n];
-      if (skip[n]) return;
-      root.style.setProperty(n, 'rgb(' + from[n][0] + ',' + from[n][1] + ',' + from[n][2] + ')');
-    });
-    root.classList.add('theme-morph');
-    /* 4) rAF 逐帧插值：所有变量同一条曲线同步推进，整页一起柔和换色 */
-    var t0 = 0;
-    function frame(now) {
-      if (!t0) t0 = now;
-      var k = Math.min(1, (now - t0) / THEME_FADE_MS);
-      var e = k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2; /* easeInOutQuad */
-      THEME_VARS.forEach(function (n) {
-        if (skip[n]) return;
-        var a = from[n], b = to[n];
-        root.style.setProperty(n, 'rgb(' + Math.round(a[0] + (b[0] - a[0]) * e) + ',' +
-          Math.round(a[1] + (b[1] - a[1]) * e) + ',' + Math.round(a[2] + (b[2] - a[2]) * e) + ')');
-      });
-      if (k < 1) root.__themeTimer = requestAnimationFrame(frame);
-      else {
-        /* 5) 到点清掉内联覆盖，交还给[data-theme]的正式定义 */
-        THEME_VARS.forEach(function (n) { root.style.removeProperty(n); });
-        root.classList.remove('theme-morph');
-        root.__themeTimer = 0;
-        /* 变量已交还给 [data-theme]，此刻 palette() 读到的才是正式新值 */
-        renderCharts(state.view, 'theme');
-      }
-    }
-    root.__themeTimer = requestAnimationFrame(frame);
+  /* ===== v1.12.0 · 深浅切换：圆形揭示（View Transitions 主路径） =====
+     以点击点为圆心做带羽化边缘的圆形扫过：浅→深收缩、深→浅扩散。
+     三层降级：VT+@property 羽化遮罩 → 无 @property 硬圆 clip（只扩散）→
+     CSS 变量插值 .theme-anim → 逐元素 .theme-fade。
+     reduced-motion 只把时长压到 280ms，绝不关成硬切。 */
+  var THEME_MS = 900, THEME_MS_QUICK = 280;
+  var THEME_PREF_KEY = 'qingzhang.theme.v2';
+  var deferCharts = false;
+  function sysDark() { return !!(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches); }
+  function themePref() {
+    try { var p = localStorage.getItem(THEME_PREF_KEY); if (p === 'auto' || p === 'light' || p === 'dark') return p; } catch (e) { }
+    try {
+      var old = localStorage.getItem(THEME_KEY);
+      if (old === 'light' || old === 'dark') { localStorage.setItem(THEME_PREF_KEY, old); return old; }
+    } catch (e) { }
+    return 'auto';
   }
+  function effectiveTheme() {
+    var p = themePref();
+    return (p === 'light' || p === 'dark') ? p : (sysDark() ? 'dark' : 'light');
+  }
+  function prefersReduce() { return !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); }
+  function themeMs() { return prefersReduce() ? THEME_MS_QUICK : THEME_MS; }
+  var varAnimOK = null;
+  function canAnimateVars() {
+    if (varAnimOK !== null) return varAnimOK;
+    try { varAnimOK = !!(window.CSS && typeof window.CSS.registerProperty === 'function'); }
+    catch (e) { varAnimOK = false; }
+    return varAnimOK;
+  }
+  function captureCanvases() {
+    var list = [];
+    document.querySelectorAll('canvas').forEach(function (cv) {
+      var w = cv.width, h = cv.height;
+      if (!w || !h) return;
+      var r = cv.getBoundingClientRect();
+      if (r.width < 4 || r.height < 4) return;
+      try {
+        var g = document.createElement('canvas');
+        g.width = w; g.height = h;
+        var cx = g.getContext('2d');
+        cx.drawImage(cv, 0, 0);
+        try {
+          var im = cx.getImageData(0, 0, w, h), d = im.data;
+          for (var i = 0; i < d.length; i += 4) {
+            if (!d[i + 3]) continue;
+            var rr = d[i], gg = d[i + 1], bb = d[i + 2];
+            var mx = rr > gg ? (rr > bb ? rr : bb) : (gg > bb ? gg : bb);
+            var mn = rr < gg ? (rr < bb ? rr : bb) : (gg < bb ? gg : bb);
+            if (mx - mn < 34 || (mx > 196 && mn > 168)) d[i + 3] = 0;
+          }
+          cx.putImageData(im, 0, 0);
+        } catch (e2) { }
+        list.push({ ghost: g, cv: cv });
+      } catch (e) { }
+    });
+    return list;
+  }
+  function crossFadeCharts(dur) {
+    var old = captureCanvases();
+    var all = Array.prototype.slice.call(document.querySelectorAll('canvas'));
+    var snap = old.map(function (o) { return { g: o.ghost, i: all.indexOf(o.cv) }; })
+      .filter(function (o) { return o.i >= 0; });
+    try { renderCharts(state.view, 'theme'); } catch (e) { return; }
+    if (!snap.length) return;
+    snap.forEach(function (s) {
+      var cv = all[s.i];
+      if (!cv || !cv.parentNode) return;
+      var par = cv.parentNode;
+      var cr = cv.getBoundingClientRect(), pr = par.getBoundingClientRect();
+      if (cr.width < 4 || cr.height < 4) return;
+      var g = s.g;
+      g.className = 'theme-ghost';
+      g.style.cssText = 'position:absolute;pointer-events:none;z-index:6;opacity:1;' +
+        'left:' + (cr.left - pr.left + par.scrollLeft) + 'px;top:' + (cr.top - pr.top + par.scrollTop) + 'px;' +
+        'width:' + cr.width + 'px;height:' + cr.height + 'px;' +
+        'transition-property:opacity;transition-timing-function:linear;transition-duration:' + dur + 'ms';
+      if (getComputedStyle(par).position === 'static') par.style.position = 'relative';
+      par.appendChild(g);
+      requestAnimationFrame(function () { g.style.opacity = '0'; });
+      setTimeout(function () { if (g.parentNode) g.parentNode.removeChild(g); }, dur + 60);
+    });
+  }
+  var lastPointer = null;
+  document.addEventListener('pointerdown', function (e) {
+    if (e.clientX > 0 || e.clientY > 0) lastPointer = { x: e.clientX, y: e.clientY };
+  }, true);
+  function revealOrigin(hint) {
+    if (hint && typeof hint === 'object' && hint.x > 0 && hint.y > 0) return hint;
+    if (hint !== 'center' && lastPointer) return lastPointer;
+    var btn = $('themeBtn') || $('themeBtnM');
+    if (btn) { var r = btn.getBoundingClientRect(); if (r.width) return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
+    return { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+  }
+  var revealSeq = 0;
+  function clearReveal(seq) {
+    if (seq != null && seq !== revealSeq) return;
+    var r = document.documentElement;
+    ['--reveal-r', '--reveal-x', '--reveal-y', '--reveal-max', '--reveal-feather'].forEach(function (k) {
+      try { r.style.removeProperty(k); } catch (e) { }
+    });
+    r.classList.remove('theme-reveal-clip', 'theme-reveal-contract', 'theme-switching');
+    try { r.style.removeProperty('--theme-dur'); } catch (e) { }
+  }
+  function circleReveal(next, apply, o, ms) {
+    var root = document.documentElement;
+    var seq = ++revealSeq;
+    var W = window.innerWidth, H = window.innerHeight;
+    var R = Math.hypot(Math.max(o.x, W - o.x), Math.max(o.y, H - o.y)) + 48;
+    var contract = root.getAttribute('data-theme') !== 'dark' && next === 'dark';
+    var maskOK = canAnimateVars();
+    if (!maskOK && contract) return false;
+    try {
+      root.style.setProperty('--reveal-r', contract ? R + 'px' : '0px');
+      root.style.setProperty('--reveal-x', o.x + 'px');
+      root.style.setProperty('--reveal-y', o.y + 'px');
+      root.style.setProperty('--reveal-max', R + 'px');
+      root.style.setProperty('--reveal-feather', (ms <= 300 ? 16 : 56) + 'px');
+    } catch (e) { }
+    root.classList.toggle('theme-reveal-contract', contract);
+    if (!maskOK) root.classList.add('theme-reveal-clip');
+    root.classList.add('theme-switching');
+    deferCharts = true;
+    var vt, revealAnim = null;
+    try { vt = document.startViewTransition(function () { apply(); }); }
+    catch (e) { deferCharts = false; clearReveal(seq); return false; }
+    vt.ready.then(function () {
+      var r0 = contract ? R + 'px' : '1px', r1 = contract ? '1px' : R + 'px';
+      var kf = maskOK
+        ? [{ '--reveal-r': r0 }, { '--reveal-r': r1 }]
+        : [{ clipPath: 'circle(0px at ' + o.x + 'px ' + o.y + 'px)' },
+           { clipPath: 'circle(' + R + 'px at ' + o.x + 'px ' + o.y + 'px)' }];
+      try {
+        revealAnim = root.animate(kf, { duration: ms, easing: 'cubic-bezier(.22,.61,.36,1)',
+          fill: 'forwards', pseudoElement: '::view-transition-new(root)' });
+      } catch (e) { }
+    }).catch(function () { });
+    var done = function () {
+      if (seq !== revealSeq) return;
+      deferCharts = false;
+      if (revealAnim) { try { revealAnim.cancel(); } catch (e) { } revealAnim = null; }
+      clearReveal(seq); clearTimeout(switchTheme._t3);
+      crossFadeCharts(Math.max(240, Math.round(ms * 0.7)));
+    };
+    vt.finished.then(done).catch(function () {
+      if (seq !== revealSeq) return;
+      deferCharts = false;
+      if (revealAnim) { try { revealAnim.cancel(); } catch (e) { } }
+      clearReveal(seq); clearTimeout(switchTheme._t3);
+    });
+    switchTheme._t3 = setTimeout(function () { if (deferCharts && seq === revealSeq) done(); }, ms + 900);
+    return true;
+  }
+  function switchTheme(next, animate, origin) {
+    var root = document.documentElement;
+    var cur = root.getAttribute('data-theme');
+    if (cur === next && !animate) return;
+    var apply = function () {
+      applyTheme(next, 'theme');
+      repaintThemeInk(); repaintPaintedSelects(); repaintYearBoard(); cubePing();
+      try { localStorage.setItem(THEME_KEY, next); } catch (e) { }
+    };
+    if (animate === false) { commitTheme(next); return; }
+    clearTimeout(switchTheme._t); clearTimeout(switchTheme._t2); clearTimeout(switchTheme._t3);
+    var ms = themeMs();
+    try { root.style.setProperty('--theme-dur', ms + 'ms'); } catch (e) { }
+    if (cur !== next && typeof document.startViewTransition === 'function' &&
+        circleReveal(next, apply, revealOrigin(origin), ms)) return;
+    var cls = canAnimateVars() ? 'theme-anim' : 'theme-fade';
+    root.classList.remove('theme-anim', 'theme-fade');
+    void root.offsetWidth;
+    apply();
+    switchTheme._t = setTimeout(function () { crossFadeCharts(Math.max(240, Math.round(ms * 0.75))); }, Math.round(ms * 0.5));
+    switchTheme._t2 = setTimeout(function () { root.classList.remove(cls); root.style.removeProperty('--theme-dur'); }, ms + 40);
+  }
+  function setTheme(t) {
+    try { localStorage.setItem(THEME_PREF_KEY, t); } catch (e) { }
+    switchTheme(t, true);
+  }
+  function setThemePref(p) {
+    if (p !== 'auto' && p !== 'light' && p !== 'dark') return;
+    try { localStorage.setItem(THEME_PREF_KEY, p); } catch (e) { }
+    switchTheme(effectiveTheme(), true);
+  }
+
   /* 无动画路径：初始化、reduced-motion、配色面板关闭时仍走一次性到位 */
   function commitTheme(t) {
     applyTheme(t, false);
@@ -8620,10 +8738,15 @@
     if (pv && pv.error) toast('私人数据未载入：' + pv.error + '（当前显示空账本）', 'warn');
     state.store = loadStore();
     mergeSeedWeights();
-    var saved = null;
-    try { saved = localStorage.getItem(THEME_KEY); } catch (e) { /* noop */ }
-    state.theme = (saved === 'dark' || saved === 'light') ? saved : 'light';
+    /* v1.12.0: 首帧脚本已按 auto/light/dark 写入 data-theme，这里只同步 state。 */
+    state.theme = effectiveTheme();
     document.documentElement.setAttribute('data-theme', state.theme);
+    if (window.matchMedia) {
+      var mq = matchMedia('(prefers-color-scheme: dark)');
+      var onSys = function () { if (themePref() === 'auto') switchTheme(sysDark() ? 'dark' : 'light', true, 'center'); };
+      if (mq.addEventListener) mq.addEventListener('change', onSys);
+      else if (mq.addListener) mq.addListener(onSys);
+    }
 
     loadCatColors();
     state.anchorDate = todayStr();
@@ -8725,6 +8848,7 @@
       return document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
     },
     setTheme: function (t) { if (t === 'dark' || t === 'light') setTheme(t); },
+    setThemePref: function (p) { setThemePref(p); },
     onStoreChange: function (fn) { if (typeof fn === 'function') STORE_HOOKS.push(fn); },
     pickOpen: function () { return !!gp.open; },
     toast: toast

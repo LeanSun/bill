@@ -6,38 +6,38 @@
 /* v1.0.106 · 把主题色变量注册为 <color>，让 var(--x) 本身可补间。
    这样 195 处 background: var(--surface) 简写、color-mix 派生的颜色都能
    跟着一起平滑过渡，无需逐处改成 background-color。 */
-@property --bg { syntax: "<color>"; inherits: true; initial-value: #000000; }
-@property --bg-glow-1 { syntax: "<color>"; inherits: true; initial-value: #000000; }
-@property --bg-glow-2 { syntax: "<color>"; inherits: true; initial-value: #000000; }
-@property --surface { syntax: "<color>"; inherits: true; initial-value: #000000; }
-@property --surface-2 { syntax: "<color>"; inherits: true; initial-value: #000000; }
-@property --surface-3 { syntax: "<color>"; inherits: true; initial-value: #000000; }
-@property --border { syntax: "<color>"; inherits: true; initial-value: #000000; }
-@property --border-strong { syntax: "<color>"; inherits: true; initial-value: #000000; }
-@property --text { syntax: "<color>"; inherits: true; initial-value: #000000; }
-@property --text-2 { syntax: "<color>"; inherits: true; initial-value: #000000; }
-@property --muted { syntax: "<color>"; inherits: true; initial-value: #000000; }
-@property --primary { syntax: "<color>"; inherits: true; initial-value: #000000; }
-@property --primary-2 { syntax: "<color>"; inherits: true; initial-value: #000000; }
-@property --primary-soft { syntax: "<color>"; inherits: true; initial-value: #000000; }
-@property --income { syntax: "<color>"; inherits: true; initial-value: #000000; }
-@property --income-soft { syntax: "<color>"; inherits: true; initial-value: #000000; }
-@property --expense { syntax: "<color>"; inherits: true; initial-value: #000000; }
-@property --expense-soft { syntax: "<color>"; inherits: true; initial-value: #000000; }
-@property --danger { syntax: "<color>"; inherits: true; initial-value: #000000; }
-@property --danger-soft { syntax: "<color>"; inherits: true; initial-value: #000000; }
-@property --amber { syntax: "<color>"; inherits: true; initial-value: #000000; }
-@property --violet { syntax: "<color>"; inherits: true; initial-value: #000000; }
-@property --sky { syntax: "<color>"; inherits: true; initial-value: #000000; }
-@property --weekend-ink { syntax: "<color>"; inherits: true; initial-value: #000000; }
-@property --today-ink { syntax: "<color>"; inherits: true; initial-value: #000000; }
-@property --today-solid { syntax: "<color>"; inherits: true; initial-value: #000000; }
-@property --today-on { syntax: "<color>"; inherits: true; initial-value: #000000; }
-@property --cat-food { syntax: "<color>"; inherits: true; initial-value: #000000; }
-@property --cat-daily { syntax: "<color>"; inherits: true; initial-value: #000000; }
-@property --cat-travel { syntax: "<color>"; inherits: true; initial-value: #000000; }
-@property --cat-wear { syntax: "<color>"; inherits: true; initial-value: #000000; }
-@property --cat-fun { syntax: "<color>"; inherits: true; initial-value: #000000; }
+@property --bg { syntax: "<color>"; inherits: true; initial-value: #f4f6fa; }
+@property --bg-glow-1 { syntax: "<color>"; inherits: true; initial-value: rgba(74, 108, 247, .075); }
+@property --bg-glow-2 { syntax: "<color>"; inherits: true; initial-value: rgba(14, 168, 137, .055); }
+@property --surface { syntax: "<color>"; inherits: true; initial-value: #ffffff; }
+@property --surface-2 { syntax: "<color>"; inherits: true; initial-value: #f8fafd; }
+@property --surface-3 { syntax: "<color>"; inherits: true; initial-value: #eef2f8; }
+@property --border { syntax: "<color>"; inherits: true; initial-value: #e6ebf2; }
+@property --border-strong { syntax: "<color>"; inherits: true; initial-value: #d7dfea; }
+@property --text { syntax: "<color>"; inherits: true; initial-value: #1a2433; }
+@property --text-2 { syntax: "<color>"; inherits: true; initial-value: #4b586c; }
+@property --muted { syntax: "<color>"; inherits: true; initial-value: #8b97a9; }
+@property --primary { syntax: "<color>"; inherits: true; initial-value: #4a6cf7; }
+@property --primary-2 { syntax: "<color>"; inherits: true; initial-value: #6d8bff; }
+@property --primary-soft { syntax: "<color>"; inherits: true; initial-value: rgba(74, 108, 247, .105); }
+@property --income { syntax: "<color>"; inherits: true; initial-value: #e04a4a; }
+@property --income-soft { syntax: "<color>"; inherits: true; initial-value: rgba(224, 74, 74, .1); }
+@property --expense { syntax: "<color>"; inherits: true; initial-value: #10a06a; }
+@property --expense-soft { syntax: "<color>"; inherits: true; initial-value: rgba(16, 160, 106, .1); }
+@property --danger { syntax: "<color>"; inherits: true; initial-value: #c8102e; }
+@property --danger-soft { syntax: "<color>"; inherits: true; initial-value: rgba(200, 16, 46, .1); }
+@property --amber { syntax: "<color>"; inherits: true; initial-value: #f0a52a; }
+@property --violet { syntax: "<color>"; inherits: true; initial-value: #8b5cf6; }
+@property --sky { syntax: "<color>"; inherits: true; initial-value: #38a9e8; }
+@property --weekend-ink { syntax: "<color>"; inherits: true; initial-value: #ff8ba7; }
+@property --today-ink { syntax: "<color>"; inherits: true; initial-value: #e0992a; }
+@property --today-solid { syntax: "<color>"; inherits: true; initial-value: #e8a83c; }
+@property --today-on { syntax: "<color>"; inherits: true; initial-value: #3b2605; }
+@property --cat-food { syntax: "<color>"; inherits: true; initial-value: #6f8b1f; }
+@property --cat-daily { syntax: "<color>"; inherits: true; initial-value: #7f77dd; }
+@property --cat-travel { syntax: "<color>"; inherits: true; initial-value: #378add; }
+@property --cat-wear { syntax: "<color>"; inherits: true; initial-value: #d4537e; }
+@property --cat-fun { syntax: "<color>"; inherits: true; initial-value: #00bdb0; }
 :root {
   --bg: #f4f6fa;
   --bg-glow-1: rgba(74, 108, 247, .075);
@@ -3180,6 +3180,105 @@ html.theme-morph *::after {
                        fill, stroke, outline-color, text-decoration-color !important;
   transition-duration: .1s !important;
   transition-timing-function: cubic-bezier(.4, 0, .2, 1) !important;
+/* ============================================================
+   v1.12.0 · 深浅切换：圆形揭示（View Transitions 主路径）
+   以点击点为圆心，从旧主题向新主题做带羽化边缘的圆形扫过。
+   浅 → 深 = 收缩（新层圆外可见，r 从 R 收到 1px）；
+   深 → 浅 = 扩散（新层圆内可见，r 从 1px 长到 R）。
+   JS 把 --reveal-x/y/max/feather 写到 <html>，用 WAAPI 只动画 --reveal-r。
+   ============================================================ */
+@property --reveal-r { syntax: "<length>"; inherits: true; initial-value: 0px; }
+
+/* 1) 关掉 VT 默认 cross-fade：否则新旧两张整页快照互相淡入，圆边会糊 */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none !important;
+  mix-blend-mode: normal;
+  display: block;
+}
+/* 2) 禁掉浏览器给 group / image-pair 注入的默认 UA 动画：
+   它会在切换期间重描一遍元素边框，表现为"边框闪一下" */
+::view-transition-group(root),
+::view-transition-image-pair(root) { animation: none !important; }
+/* 3) new 层：56px 羽化径向遮罩（圆内可见）。不加 opacity / drop-shadow：
+   半透明叠加会出双影，柔光只在切换期间存在会把圆角边框多描一圈。 */
+::view-transition-new(root) {
+  z-index: 2;
+  -webkit-mask-image: radial-gradient(circle var(--reveal-r) at var(--reveal-x,50%) var(--reveal-y,50%),
+    #000 calc(100% - var(--reveal-feather,56px)), rgba(0,0,0,0) 100%);
+  mask-image: radial-gradient(circle var(--reveal-r) at var(--reveal-x,50%) var(--reveal-y,50%),
+    #000 calc(100% - var(--reveal-feather,56px)), rgba(0,0,0,0) 100%);
+}
+/* 4) old 层用互补遮罩（圆内透明、圆外不透明），两层 alpha 和为 1，
+   任意像素只由一层主导，羽化带里才不会有双影 / 细长条边缘被重描。 */
+::view-transition-old(root) {
+  z-index: 1;
+  -webkit-mask-image: radial-gradient(circle var(--reveal-r) at var(--reveal-x,50%) var(--reveal-y,50%),
+    rgba(0,0,0,0) calc(100% - var(--reveal-feather,56px)), #000 100%);
+  mask-image: radial-gradient(circle var(--reveal-r) at var(--reveal-x,50%) var(--reveal-y,50%),
+    rgba(0,0,0,0) calc(100% - var(--reveal-feather,56px)), #000 100%);
+}
+/* 浅 → 深（收缩）：new / old 遮罩互换，仍是互补关系 */
+html.theme-reveal-contract::view-transition-new(root) {
+  -webkit-mask-image: radial-gradient(circle var(--reveal-r) at var(--reveal-x,50%) var(--reveal-y,50%),
+    rgba(0,0,0,0) calc(100% - var(--reveal-feather,56px)), #000 100%);
+  mask-image: radial-gradient(circle var(--reveal-r) at var(--reveal-x,50%) var(--reveal-y,50%),
+    rgba(0,0,0,0) calc(100% - var(--reveal-feather,56px)), #000 100%);
+}
+html.theme-reveal-contract::view-transition-old(root) {
+  -webkit-mask-image: radial-gradient(circle var(--reveal-r) at var(--reveal-x,50%) var(--reveal-y,50%),
+    #000 calc(100% - var(--reveal-feather,56px)), rgba(0,0,0,0) 100%);
+  mask-image: radial-gradient(circle var(--reveal-r) at var(--reveal-x,50%) var(--reveal-y,50%),
+    #000 calc(100% - var(--reveal-feather,56px)), rgba(0,0,0,0) 100%);
+}
+/* 无 @property 的兜底：new 层用 clip-path 硬圆（只有扩散方向，收缩由 JS 回退插值） */
+html.theme-reveal-clip::view-transition-new(root) {
+  -webkit-mask-image: none; mask-image: none;
+  clip-path: circle(0px at var(--reveal-x,50%) var(--reveal-y,50%));
+}
+html.theme-reveal-clip::view-transition-old(root) {
+  -webkit-mask-image: none; mask-image: none;
+}
+
+/* 切换期间关掉 DOM 层逐元素 transition：按钮常驻 hover 过渡会在变量改变时
+   一次触发几百条 transition，既掉帧又和 VT 抢合成。只关 transition，不动 animation。 */
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after { transition: none !important; }
+
+/* canvas 交叉淡化：旧画面快照盖在新图表上，linear 淡出（JS 创建节点） */
+.theme-ghost {
+  position: absolute; pointer-events: none; z-index: 6; border-radius: inherit;
+  transition-property: opacity; transition-timing-function: linear;
+}
+
+/* ---- 降级链（无 View Transitions / 无 @property） ---- */
+/* ① 变量插值：给 <html> 的颜色变量本身挂过渡，全站只需一组动画 */
+html.theme-anim {
+  transition-property: --bg,--bg-glow-1,--bg-glow-2,--surface,--surface-2,--surface-3,
+    --border,--border-strong,--text,--text-2,--muted,--primary,--primary-2,--primary-soft,
+    --income,--income-soft,--expense,--expense-soft,--danger,--danger-soft,--amber,--violet,--sky,
+    --weekend-ink,--today-ink,--today-solid,--today-on,--cat-food,--cat-daily,--cat-travel,--cat-wear,--cat-fun;
+  transition-duration: var(--theme-dur,900ms);
+  transition-timing-function: cubic-bezier(.34,.12,.2,1);
+  transition-delay: 0s;
+}
+html.theme-anim body { transition: none; }
+/* ② 逐元素过渡：连 @property 都没有时 */
+html.theme-fade,
+html.theme-fade *,
+html.theme-fade *::before,
+html.theme-fade *::after {
+  transition-property: background-color, color, border-color, fill, stroke !important;
+  transition-duration: var(--theme-dur,900ms) !important;
+  transition-timing-function: cubic-bezier(.34,.12,.2,1) !important;
+  transition-delay: 0s !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  html.theme-anim, html.theme-anim body { transition-duration: var(--theme-dur,280ms) !important; }
+  html.theme-fade, html.theme-fade * { transition-duration: var(--theme-dur,280ms) !important; }
+}
+
   transition-delay: 0s !important;
 }
 
