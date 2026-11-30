@@ -10,7 +10,7 @@
 
   /* 资源版本：本地静态页每次发布都得换 URL，否则浏览器会拿 max-age=600
      的旧副本 —— 改了样式/脚本却在页面上看不见，多半就是这一层。 */
-  var ASSET_V = '1.12.2';
+  var ASSET_V = '1.12.3';
 
   /* ---------------- 常量 ----------------
      SEED / 年份不再是脚本加载时就算好的常量：私人数据要等门禁脚本
@@ -6344,6 +6344,8 @@
        扩散（深→浅）：new 层圆 1px→R；收缩（浅→深）：old 层圆 R→1px。 */
     var r0 = contract ? R : 1, r1 = contract ? 1 : R;
     var kf = [{ '--reveal-r': r0 + 'px' }, { '--reveal-r': r1 + 'px' }];
+    /* 羽化遮罩动画的宿主伪元素：扩散扫 new 层、收缩扫 old 层 */
+    var pseudo = contract ? '::view-transition-old(root)' : '::view-transition-new(root)';
     var anim = null, timer = 0, cleaned = false;
     function finish() {
       if (cleaned) return;
@@ -6355,7 +6357,7 @@
       deferCharts = false;
       clearReveal(seq);
       clearTimeout(switchTheme._t3);
-      if (seq === revealSeq) crossFadeCharts(Math.max(240, Math.round(ms * 0.7)));
+      /* 不再 ghost 淡出：apply() 已同步重绘，新快照就是新配色 */
     }
     vt.ready.then(function () {
       if (seq !== revealSeq || cleaned) return;
@@ -6378,6 +6380,9 @@
     var apply = function () {
       applyTheme(next, 'theme');
       repaintThemeInk(); repaintPaintedSelects(); repaintYearBoard(); cubePing();
+      /* v1.12.3：快照回调里同步重绘图表，让新主题快照拍到新配色；
+         此前 defer 让快照停在旧色，结束后才重绘，消费日历慢一拍。 */
+      try { renderCharts(state.view, 'theme'); } catch (e) { }
       try { localStorage.setItem(THEME_KEY, next); } catch (e) { }
     };
     if (animate === false) { commitTheme(next); return; }
