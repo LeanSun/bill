@@ -10,7 +10,7 @@
 
   /* 资源版本：本地静态页每次发布都得换 URL，否则浏览器会拿 max-age=600
      的旧副本 —— 改了样式/脚本却在页面上看不见，多半就是这一层。 */
-  var ASSET_V = '1.12.5';
+  var ASSET_V = '1.12.6';
 
   /* ---------------- 常量 ----------------
      SEED / 年份不再是脚本加载时就算好的常量：私人数据要等门禁脚本
@@ -996,15 +996,16 @@
   function isAnomaly(r, amap) {
     return anomalyLevel(r, amap) > 0;
   }
-  /* 徽标只在一个地方拼：颜色/尺寸在 CSS，文案与无障碍标签在这里。
-     role="img" + aria-label 让读屏也能听见"异常"，而不是读一个感叹号。 */
-  function warnHTML(lv) {
+  /* v1.12.6：异常不再用感叹号徽标。原来 1 级 12px、2 级 16px 的红底白字圆点，
+     塞进 20~36px 的小胶囊里比正文还大，把「晚餐」挤掉半截。视觉改成「胶囊
+     自己的红描边 / 浅红呼吸」（见 CSS .cal-item.is-anomaly），这里只留分级
+     与读屏文案：warnClass 拼类名，warnText 拼无障碍文本，几处调用共用一套说法。 */
+  function warnText(lv) {
     if (!lv) return '';
-    var severe = lv >= 2;
-    var text = severe ? '远高于这类平时水平（约 4 倍以上）' : '高于这类平时水平';
-    return '<em class="ci-warn' + (severe ? ' is-severe' : '') +
-      '" role="img" aria-label="' + text + '" title="' + text + '">' +
-      (severe ? '!!' : '!') + '</em>';
+    return lv >= 2 ? '远高于这类平时水平（约 4 倍以上）' : '高于这类平时水平';
+  }
+  function warnClass(lv) {
+    return lv >= 2 ? ' is-anomaly is-severe' : (lv ? ' is-anomaly' : '');
   }
   function calendarData(year) {
     var map = {}, cnt = {};
@@ -3239,12 +3240,12 @@
             var c = catColor(p, r.category);
             /* 分隔线是独立装饰元素，不是按钮的伪元素 —— 点在线上不会跳到后一天 */
             return (newDay ? '<i class="rs-sep" aria-hidden="true"></i>' : '') +
-              '<button type="button" class="rs-item' + (bad ? ' is-anomaly' : '') + '" data-day="' + esc(r.date) + '" style="--c:' + c + ';--ink:' + catInk(p, c) + '" aria-label="' +
-              esc(r.date + ' ' + note + ' ' + (inc ? '收入 ' : '支出 ') + fmtYuan(r.amount) + (bad ? '，高于这类平时水平' : '')) + '" title="' +
-              esc(r.date + ' · ' + (r.category || '') + (r.sub ? ' / ' + r.sub : '') + (r.note ? ' · ' + r.note : '') + (bad ? ' · 高于这类平时水平' : '')) + '">' +
+              '<button type="button" class="rs-item' + warnClass(lv) + '" data-day="' + esc(r.date) + '" style="--c:' + c + ';--ink:' + catInk(p, c) + '" aria-label="' +
+              esc(r.date + ' ' + note + ' ' + (inc ? '收入 ' : '支出 ') + fmtYuan(r.amount) + (bad ? '，' + warnText(lv) : '')) + '" title="' +
+              esc(r.date + ' · ' + (r.category || '') + (r.sub ? ' / ' + r.sub : '') + (r.note ? ' · ' + r.note : '') + (bad ? ' · ' + warnText(lv) : '')) + '">' +
               '<i class="rs-dot"></i>' +
               '<span class="rs-body">' +
-              '<span class="rs-note">' + warnHTML(lv) + esc(note) + '</span>' +
+              '<span class="rs-note">' + esc(note) + '</span>' +
               '<span class="rs-meta">' +
               '<b class="rs-day">' + esc(String(r.date || '').slice(5)) + '</b>' +
               '<em class="rs-amt ' + (inc ? 'is-inc' : 'is-exp') + '">' + (inc ? '+' : '-') +
@@ -3421,16 +3422,17 @@
     var label = r.note || r.sub;
     var lv = anomalyLevel(r, anomalyMap(allRecords()));
     var bad = lv > 0;
-    var tip = label + ' · ' + r.sub + ' · ' + fmtYuan(r.amount) + (bad ? ' · ' + (lv >= 2 ? '远高于这类平时水平' : '高于这类平时水平') : '');
+    var tip = label + ' · ' + r.sub + ' · ' + fmtYuan(r.amount) + (bad ? ' · ' + warnText(lv) : '');
+    /* v1.12.6：异常从「图标」变成「胶囊描边」，名称行把位置全部还给文字；
+       读屏仍要听得见轻重，所以异常条目补一条 aria-label。 */
+    var aria = bad ? ' aria-label="' + esc((r.type === 'income' ? '收入 ' : '支出 ') + label +
+      ' ' + fmtYuan(r.amount) + '，' + warnText(lv)) + '"' : '';
     var isNew = r.id && r.id === state.newId && Date.now() < state.newUntil;
     return '<button type="button" class="cal-item' + (r.type === 'income' ? ' is-inc' : '') +
-      (isNew ? ' is-new' : '') + (bad ? ' is-anomaly' : '') +
-      '" data-id="' + esc(r.id) + '" style="--c:' + c + ';--ink:' + ink + '" title="' + esc(tip) + '">' +
-      /* v1.0.104：徽标统一放名称行文字前，和最近记录同一位置。
-         原来塞在金额 <b> 里，而 noAmount 视图会整块省掉 <b>，徽标跟着消失；
-         名称行永远在，放这里任何角度都显示。 */
+      (isNew ? ' is-new' : '') + warnClass(lv) +
+      '" data-id="' + esc(r.id) + '"' + aria +
+      ' style="--c:' + c + ';--ink:' + ink + '" title="' + esc(tip) + '">' +
       '<span class="ci-name"><i></i>' +
-      warnHTML(lv) +
       '<span>' + esc(label) + '</span></span>' +
       (opts && opts.noAmount ? '' : '<b>' + sign + fmtChip(r.amount) + '</b>') + '</button>';
   }
@@ -3474,11 +3476,11 @@
         var lv = anomalyLevel(r, amap);
         var c = catColor(p, r.category);
         var note = String(r.note || r.sub || r.category || '').trim();
-        return '<button type="button" class="rp-row" data-day="' + esc(r.date) + '" style="--c:' + c + '"' +
-          ' aria-label="' + esc(r.date + ' ' + note + ' ' + (inc ? '收入 ' : '支出 ') + fmtYuan(r.amount)) + '">' +
+        return '<button type="button" class="rp-row' + warnClass(lv) + '" data-day="' + esc(r.date) + '" style="--c:' + c + '"' +
+          ' aria-label="' + esc(r.date + ' ' + note + ' ' + (inc ? '收入 ' : '支出 ') + fmtYuan(r.amount) + (lv ? '，' + warnText(lv) : '')) + '">' +
           '<i class="rp-dot"></i>' +
           '<b class="rp-day">' + esc(String(r.date || '').slice(5)) + '</b>' +
-          '<span class="rp-note">' + warnHTML(lv) + esc(note) + '</span>' +
+          '<span class="rp-note">' + esc(note) + '</span>' +
           '<em class="rp-amt ' + (inc ? 'is-inc' : 'is-exp') + '">' + (inc ? '+' : '−') +
           esc(fmtYuan(r.amount).slice(1)) + '</em></button>';
       }).join('') + '</div>';

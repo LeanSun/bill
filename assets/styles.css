@@ -1388,6 +1388,10 @@ body.modal-cell .mc-date { display: inline-flex; }
   .cal-cell.has-more > .cal-sum { bottom: 16px; }
   .cal-grid .cal-items { grid-template-columns: minmax(0, 1fr); gap: 2px; grid-auto-rows: var(--row-h, 4px); }
   .cal-grid .cal-item { padding: 0; border: 0; border-radius: 2px; background: var(--c); }
+  /* v1.12.6：手机月格只剩一条 4~6px 的色条，描边 / 呼吸会把它整条盖掉，
+     异常标记这一档不显示（此处原本也没有徽标，信息量不减少）。 */
+  .cal-grid .cal-item.is-anomaly,
+  .cal-grid .cal-item.is-severe { border: 0; box-shadow: none; animation: none; }
   .cal-grid .ci-name, .cal-grid .cal-item b { display: none; }
   .cal-grid .cal-item:hover { background: var(--c); }
   .cal-more { padding: 0; background: none; font-size: 10px; }
@@ -2602,7 +2606,6 @@ html[data-theme="dark"] .ym-day.is-today{
   flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-size: 12px; font-weight: 650;
 }
-.rp-note .ci-warn { margin-right: 4px; }
 .rp-amt { flex: 0 0 auto; font-size: 11.5px; font-weight: 750; font-variant-numeric: tabular-nums; }
 .rp-amt.is-inc { color: var(--income); }
 .rp-amt.is-exp { color: var(--text-2); }
@@ -2611,37 +2614,86 @@ html[data-theme="dark"] .ym-day.is-today{
   display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-size: 11px; font-weight: 750; line-height: 1.1; color: var(--text);
 }
-/* v1.0.104：异常感叹号——日历胶囊与最近记录共用一套基础样式。
-   位置统一在「名称行文字前」：.ci-name（flex）与 .rs-note（inline）都放这里。
-   JS 两处都输出 ci-warn + rs-warn，基础样式挂全局类，不再按父容器限定。 */
-.ci-warn {
-  display: inline-flex; align-items: center; justify-content: center;
-  flex: 0 0 12px; width: 12px; height: 12px;
-  border-radius: 50%; background: var(--danger); color: #fff;
-  font-size: 9px; font-weight: 800; font-style: normal; line-height: 1;
-  vertical-align: -1px;
+/* v1.12.6：高消费不再塞感叹号徽标。
+   原来 1 级 12px、2 级 16px 的红底白字圆点，塞进 20~36px 的小胶囊里比字还大，
+   「晚餐」被挤掉半截，双感叹号更像报错弹窗而不是记账提示。改用「胶囊自己
+   的边框」说话，文字区一个字都不占：
+     1 级（≥均值×2.5）：胶囊描红边（1px 边框 + 1px 内描边，视觉 2px）；
+     2 级（≥均值×4）  ：红边加深 + 内层浅红呼吸，扫一眼就分得出轻重。
+   配色全走 --danger，深浅两套跟随主题。 */
+.cal-item.is-anomaly,
+.rs-item.is-anomaly {
+  /* !important 是必须的：下面「统一边框语法」那段 .cal-item{border-color:…!important}
+     会把普通声明整条盖掉，实测描边根本出不来。 */
+  border-color: color-mix(in srgb, var(--danger) 88%, var(--surface)) !important;
 }
-/* 日历胶囊是 flex 行：间距交给 .ci-name 的 gap，徽标自身不再加 margin */
-.ci-name .ci-warn { margin-right: 0; }
-/* v1.8.5：二级异常（≥均值 4 倍）。同一条"感叹号"语言里加码：
-   尺寸大一号、双感叹号、底色更深并带一圈微光，扫一眼就知道这笔跟普通的
-   "超了一点"不是一个量级。深色下底色换成亮红，避免暗红糊在深背景上。 */
-.ci-warn.is-severe {
-  flex: 0 0 16px; width: 16px; height: 16px;
-  font-size: 9.5px; letter-spacing: -.6px; padding-right: 1px;
-  background: linear-gradient(155deg, #e8434f, #a80d20);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--danger) 24%, transparent),
-              0 0 9px -2px color-mix(in srgb, var(--danger) 85%, transparent);
-  vertical-align: -2px;
+.cal-item.is-anomaly {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 30%, transparent);
 }
-html[data-theme="dark"] .ci-warn.is-severe {
-  background: linear-gradient(155deg, #ff93a0, #ff4d66);
-  color: #2b0309;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--danger) 30%, transparent),
-              0 0 11px -2px color-mix(in srgb, var(--danger) 95%, transparent);
+html[data-theme="dark"] .cal-item.is-anomaly {
+  border-color: color-mix(in srgb, var(--danger) 92%, var(--surface-2)) !important;
 }
-/* 最近记录是 inline 行：没有 gap，用 margin 拉开与备注文字的距离 */
-.rs-note .ci-warn { margin-right: 2px; }
+html[data-theme="dark"] .rs-item.is-anomaly {
+  border-color: color-mix(in srgb, var(--danger) 58%, var(--border));
+}
+/* 2 级：浅红呼吸。整块浅红用 inset 阴影铺 —— 内阴影画在背景之上、内容之下，
+   所以闪烁只染色不盖字，子元素也不用再加 position / z-index。 */
+.cal-item.is-severe {
+  border-color: var(--danger) !important;
+  animation: calWarnFlash 1.7s ease-in-out infinite;
+}
+html[data-theme="dark"] .cal-item.is-severe {
+  border-color: var(--danger) !important;
+  /* 深色下 16% 的浅红几乎看不出来，单独加一档更浓的呼吸 */
+  animation-name: calWarnFlashDark;
+}
+@keyframes calWarnFlash {
+  0%, 100% {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 34%, transparent);
+  }
+  50% {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 34%, transparent),
+                inset 0 0 0 999px color-mix(in srgb, var(--danger) 16%, transparent);
+  }
+}
+
+/* 深色：底色本来就深，浅红要更浓才看得出在呼吸 */
+@keyframes calWarnFlashDark {
+  0%, 100% {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 44%, transparent);
+  }
+  50% {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 44%, transparent),
+                inset 0 0 0 999px color-mix(in srgb, var(--danger) 26%, transparent);
+  }
+}
+/* 最近记录条本身就是卡片，跟胶囊同一套语言：红边；2 级再加一层浅红底。
+   那边不加动画 —— 一屏同时好几张卡闪，比在格子里更闹。 */
+.rs-item.is-severe {
+  border-color: color-mix(in srgb, var(--danger) 88%, var(--surface));
+  background-color: color-mix(in srgb, var(--danger) 7%, var(--surface));
+}
+html[data-theme="dark"] .rs-item.is-severe {
+  border-color: color-mix(in srgb, var(--danger) 78%, var(--surface-2));
+  background-color: color-mix(in srgb, var(--danger) 13%, var(--surface));
+}
+/* 「最近记录」浮层是一行行纯文字，没有卡片可描边：左侧补一道 2px 红杠 */
+.rp-row.is-anomaly { box-shadow: inset 2px 0 0 color-mix(in srgb, var(--danger) 62%, transparent); }
+.rp-row.is-severe {
+  box-shadow: inset 2px 0 0 var(--danger);
+  background-color: color-mix(in srgb, var(--danger) 8%, transparent);
+}
+html[data-theme="dark"] .rp-row.is-severe {
+  background-color: color-mix(in srgb, var(--danger) 14%, transparent);
+}
+/* 关掉动效不能连信息一起关掉：2 级改成常亮浅红底 */
+@media (prefers-reduced-motion: reduce) {
+  .cal-item.is-severe {
+    animation: none;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 34%, transparent),
+                inset 0 0 0 999px color-mix(in srgb, var(--danger) 12%, transparent);
+  }
+}
 .rs-meta { display: flex; align-items: baseline; justify-content: space-between; gap: 5px; line-height: 1; }
 .rs-day { font-size: 10px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
 .rs-amt { font-style: normal; font-size: 10.5px; font-weight: 800; font-variant-numeric: tabular-nums; }
@@ -4282,8 +4334,8 @@ html[data-theme="dark"] .day-list.is-today .dl-cat {
 /* ==================================================================
    v1.0.78 · C 组：异常标记 / 周几热力 / 占比趋势
    ================================================================== */
-/* #7 异常消费：徽标基础样式已上移到 .ci-warn（全局），
-   这里不再重复定义 —— 两处胶囊共用同一颗 12px 红底白字感叹号。 */
+/* #7 异常消费：v1.12.6 起不再有感叹号徽标 —— 常规定义见 .cal-item.is-anomaly
+   那一节（胶囊红描边 + 2 级浅红呼吸），这里不留重复样式。 */
 
 /* #12 趋势模式下，金额榜的 is-percent 样式不干扰画布 */
 #chartDonut.is-percent { color-scheme: normal; }
