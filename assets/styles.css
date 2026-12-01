@@ -2625,34 +2625,34 @@ html[data-theme="dark"] .ym-day.is-today{
 .rs-item.is-anomaly {
   /* !important 是必须的：下面「统一边框语法」那段 .cal-item{border-color:…!important}
      会把普通声明整条盖掉，实测描边根本出不来。 */
-  border-color: color-mix(in srgb, var(--danger) 88%, var(--surface)) !important;
+  border-color: color-mix(in srgb, var(--danger) 74%, var(--surface)) !important;
 }
 .cal-item.is-anomaly {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 30%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 24%, transparent);
 }
 html[data-theme="dark"] .cal-item.is-anomaly {
-  border-color: color-mix(in srgb, var(--danger) 92%, var(--surface-2)) !important;
+  border-color: color-mix(in srgb, var(--danger) 78%, var(--surface-2)) !important;
 }
 html[data-theme="dark"] .rs-item.is-anomaly {
-  border-color: color-mix(in srgb, var(--danger) 58%, var(--border));
+  border-color: color-mix(in srgb, var(--danger) 50%, var(--border));
 }
 /* 2 级：浅红呼吸。整块浅红用 inset 阴影铺 —— 内阴影画在背景之上、内容之下，
    所以闪烁只染色不盖字，子元素也不用再加 position / z-index。 */
 .cal-item.is-severe {
-  border-color: var(--danger) !important;
+  border-color: color-mix(in srgb, var(--danger) 86%, var(--surface)) !important;
   animation: calWarnFlash 3s ease-in-out infinite;
 }
 html[data-theme="dark"] .cal-item.is-severe {
-  border-color: var(--danger) !important;
+  border-color: color-mix(in srgb, var(--danger) 86%, var(--surface)) !important;
   /* 深色底吃色，同一档浅红几乎看不出来，单独加一档 */
   animation-name: calWarnFlashDark;
 }
 @keyframes calWarnFlash {
   0%, 100% {
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 34%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 28%, transparent);
   }
   50% {
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 34%, transparent),
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 28%, transparent),
                 inset 0 0 0 999px color-mix(in srgb, var(--danger) 6%, transparent);
   }
 }
@@ -2660,27 +2660,27 @@ html[data-theme="dark"] .cal-item.is-severe {
 /* 深色：底色本来就深，浅红要更浓才看得出在呼吸 */
 @keyframes calWarnFlashDark {
   0%, 100% {
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 44%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 36%, transparent);
   }
   50% {
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 44%, transparent),
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 36%, transparent),
                 inset 0 0 0 999px color-mix(in srgb, var(--danger) 9%, transparent);
   }
 }
 /* 最近记录条本身就是卡片，跟胶囊同一套语言：红边；2 级再加一层浅红底。
    那边不加动画 —— 一屏同时好几张卡闪，比在格子里更闹。 */
 .rs-item.is-severe {
-  border-color: color-mix(in srgb, var(--danger) 88%, var(--surface));
+  border-color: color-mix(in srgb, var(--danger) 76%, var(--surface));
   background-color: color-mix(in srgb, var(--danger) 7%, var(--surface));
 }
 html[data-theme="dark"] .rs-item.is-severe {
-  border-color: color-mix(in srgb, var(--danger) 78%, var(--surface-2));
+  border-color: color-mix(in srgb, var(--danger) 66%, var(--surface-2));
   background-color: color-mix(in srgb, var(--danger) 13%, var(--surface));
 }
 /* 「最近记录」浮层是一行行纯文字，没有卡片可描边：左侧补一道 2px 红杠 */
-.rp-row.is-anomaly { box-shadow: inset 2px 0 0 color-mix(in srgb, var(--danger) 62%, transparent); }
+.rp-row.is-anomaly { box-shadow: inset 2px 0 0 color-mix(in srgb, var(--danger) 52%, transparent); }
 .rp-row.is-severe {
-  box-shadow: inset 2px 0 0 var(--danger);
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--danger) 86%, var(--surface));
   background-color: color-mix(in srgb, var(--danger) 8%, transparent);
 }
 html[data-theme="dark"] .rp-row.is-severe {
@@ -2690,8 +2690,8 @@ html[data-theme="dark"] .rp-row.is-severe {
 @media (prefers-reduced-motion: reduce) {
   .cal-item.is-severe {
     animation: none;
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 34%, transparent),
-                inset 0 0 0 999px color-mix(in srgb, var(--danger) 12%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 28%, transparent),
+                inset 0 0 0 999px color-mix(in srgb, var(--danger) 10%, transparent);
   }
 }
 .rs-meta { display: flex; align-items: baseline; justify-content: space-between; gap: 5px; line-height: 1; }
