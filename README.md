@@ -742,7 +742,15 @@ node server/server.js
 
 #### 1.12.4 · 餐饮配色与连点换肤
 
-- **v1.12.4**（11-30）餐饮默认色统一为 `#f0af24`：浅色 / 深色 / `@property` 初始值 / 分类默认值与 `palette()` 兜底四处一起改，深浅两档同值。修复深浅切换不能连续点击：View Transitions 活跃期间 Chrome 会把整页命中测试收走，`elementFromPoint` 与 click 的 target 都变成根元素，主题按钮在约 1 秒动画里连点没反应；CSS 给 `::view-transition` 设 `pointer-events: none` 实测压不住，改为在捕获阶段把「落在主题按钮矩形内、却没落到按钮上」的点击转发给按钮，并在新一轮揭示开始前主动收尾上一轮（cancel 旧 WAAPI、清旧兜底 timer、复位 `--reveal-*` 与 `theme-switching`），避免两个动画抢同一个 `--reveal-r`、旧轮收尾误清新状态。实测连点 4 次、每次间隔 180ms 均能即时翻转。
+- **v1.12.4**（11-30）餐饮默认色统一为 `#f0af24`：浅色 / 深色 / `@property` 初始值 / 分类默认值与 `palette()` 兜底四处一起改，深浅两档同值。修复深浅切换不能连续点击：View Transitions 活跃期间 Chrome 会把整页命中测试收走，`elementFromPoint` 与 click 的 target 都变成根元素，主题按钮在约 1 秒动画里连点没反应；CSS 给 `::view-transition` 设 `pointer-events: none` 实测压不住，改为在捕获阶段把「落在主题按钮矩形内、却没落到按钮上」的点击转发给按钮，并在新一轮揭示开始前主动收尾上一轮（cancel 旧 WAAPI、清旧兜底 timer、复位 `--reveal-*` 与 `theme-switching`），避免两个动画抢同一个 `--reveal-r`、旧轮收尾误清新状态。
+#### 1.12.5 · 魔方子页秒开
+
+- **v1.12.5**（12-01）修复「每次新开网页从账单进魔方要等一秒多」。三层原因一起改：
+  1. **缓存里根本一条页面都没有** —— `sw.js` 的 `save()` 直接用导航请求 `cache.put(req, res)`，而 `mode: 'navigate'` 的 Request 会被 Cache API 抛 `TypeError`，异常被 `catch` 静默吃掉。于是「页面网络优先 + 回退缓存」那条回退路径从来都是空的，每次新会话都要把 627KB 的 `cube.html` 从头下一遍（实测限速 500KB/s 下 2.9s）。改成一律按 URL 字符串存取。
+  2. **版本化页面改缓存优先** —— 魔方 iframe 的地址本来就带 `?v=`，版本一换 URL 就变，天然看不到旧页面；`navigate` 分支对这类地址直接走缓存优先，不再每次过一遍链路。
+  3. **echarts 被下了两遍** —— 首页引用 `echarts.min.js?v=1.12.4`、魔方页引用 `?v=1.0.90`，同一个文件两个缓存键，首次进魔方还要再拉 637KB。两边统一成固定的 vendor 标签 `?v=1.0.90`，两个页面共用一份缓存，且此后发版不再失效。
+  另外：挂 iframe 的定时器从死等 700ms 改成 `requestIdleCallback(…, {timeout: 700})`（空闲就提前开始，忙时行为不变）；加载遮罩改为等子页真正 `load` 再收，不再先藏遮罩留一片空白；`cube.html` 里与缓存策略打架的 `Cache-Control: no-store` 三连已移除。
+  实测（限速 500KB/s、延迟 150ms、HTTP 缓存全冷）：换一天再进魔方由 **2875ms → 217~314ms**，`cube.html` 与 echarts 均为 0 字节网络传输。
 
 ---
 ## v1.1.0 · 十七项细节修正（2026-11-18）

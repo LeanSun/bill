@@ -10,7 +10,7 @@
 
   /* 资源版本：本地静态页每次发布都得换 URL，否则浏览器会拿 max-age=600
      的旧副本 —— 改了样式/脚本却在页面上看不见，多半就是这一层。 */
-  var ASSET_V = '1.12.4';
+  var ASSET_V = '1.12.5';
 
   /* ---------------- 常量 ----------------
      SEED / 年份不再是脚本加载时就算好的常量：私人数据要等门禁脚本
@@ -4681,14 +4681,28 @@
     } catch (e) { /* noop */ }
   }
   function mountCube() {
-    var f = $('cubeFrame');
+    var f = $('cubeFrame'), veil = $('cubeLoading');
     if (!f) return;
     if (LOCKED) return;        /* 没连仓库：iframe 连挂都不挂，子页那份数据也不落盘 */
     /* 私人仓库还在取魔方数据时先不挂 iframe —— 免得先画一屏空白再刷新 */
     if (window.__cubeDataReady === false) { setTimeout(mountCube, 120); return; }
-    if (!f.getAttribute('src')) f.setAttribute('src', 'cube.html?v=' + ASSET_V);
-    if (!f.__cubeBound) { f.addEventListener('load', cubePing); f.__cubeBound = true; }
-    cubePing();
+    if (!f.getAttribute('src')) {
+      /* v1.12.5：遮罩留到子页真的 load 再收。之前挂上 src 就先把遮罩藏了，
+         子页还没画完的那几百毫秒是一片空白，看着就像「点了没反应」。 */
+      if (veil) veil.hidden = false;
+      clearTimeout(mountCube._veil);
+      mountCube._veil = setTimeout(function () { if (veil) veil.hidden = true; }, 8000);
+      f.setAttribute('src', 'cube.html?v=' + ASSET_V);
+    }
+    if (!f.__cubeBound) {
+      f.__cubeBound = true;
+      f.addEventListener('load', function () {
+        f.__cubeLoaded = true;
+        clearTimeout(mountCube._veil);
+        cubePing();
+      });
+    }
+    if (f.__cubeLoaded) cubePing();
   }
   function bindCubeFrame() {
     document.addEventListener('click', function (e) {
@@ -8826,8 +8840,11 @@
     if (LOCKED) showLockGate(false);
 
     if (!hasEcharts) toast('ECharts 未加载，图表不可用', 'warn');
-    /* 魔方页在后台先热起来：点导航时不再等 iframe 加载 + 图表首绘 */
-    setTimeout(mountCube, 700);
+    /* 魔方页在后台先热起来：点导航时不再等 iframe 加载 + 图表首绘。
+       v1.12.5：原来是死等 700ms 才动手；改成「一有空就挂，最晚 700ms」——
+       浏览器空闲时提前把 627KB 文档拉进缓存，忙的时候行为跟以前一致。 */
+    if (window.requestIdleCallback) requestIdleCallback(mountCube, { timeout: 700 });
+    else setTimeout(mountCube, 700);
     requestAnimationFrame(function () {
       setTimeout(function () {
         var veil = $('bootVeil');

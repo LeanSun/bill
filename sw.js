@@ -17,7 +17,7 @@ var CACHE = 'qz-v1';
    app.js 的 ?v= 它是不认识的，于是 skipWaiting 永远不触发、页面里
    那条「有新版本」就永远弹不出来（v1.0.88 上线后一直没人见过它，
    原因就在这里）。改这一个字符，换版当天就能收到提示。 */
-var BUILD = '1.12.4';
+var BUILD = '1.12.5';
 /* 超过这个体积就不进缓存：魔方历史快照有 18MB，塞进来只会挤占配额 */
 var MAX_ENTRY = 6 * 1024 * 1024;
 /* 明确不缓存的资源 */
@@ -39,11 +39,30 @@ self.addEventListener('activate', function (e) {
   );
 });
 
+/* v1.12.5：一律按 URL 字符串存。
+   以前直接 cache.put(req, res)，而导航请求的 Request 是 mode:'navigate'，
+   Cache API 会抛 TypeError —— 被 catch 静默吃掉，于是缓存里一条页面都没有，
+   每次新开网页第一次进魔方都要把 627KB 文档从头下一遍。 */
 function save(cache, req, res) {
   if (!res || !res.ok || res.status !== 200) return;
   var len = parseInt(res.headers && res.headers.get('content-length'), 10);
   if (len > MAX_ENTRY) return;
-  try { cache.put(req, res); } catch (err) { /* 配额满了就放弃，不影响页面 */ }
+  var key = (typeof req === 'string') ? req : req.url;
+  try { cache.put(key, res); } catch (err) { /* 配额满了就放弃，不影响页面 */ }
+}
+
+/* 导航请求的缓存优先版本：按 URL 查、按 URL 存 */
+function navCacheFirst(req) {
+  var key = req.url;
+  return caches.open(CACHE).then(function (cache) {
+    return cache.match(key).then(function (hit) {
+      if (hit) return hit;
+      return fetch(req).then(function (res) {
+        save(cache, key, res.clone());
+        return res;
+      });
+    });
+  });
 }
 
 /* 版本化资源：命中即返回，没有才联网 */
@@ -90,10 +109,17 @@ self.addEventListener('fetch', function (e) {
 
   /* 页面：网络优先，失败才用缓存 */
   if (req.mode === 'navigate') {
+    /* v1.12.5：带 ?v= 的页面是版本化 URL（魔方子页），可以缓存优先 ——
+       版本一换 URL 就变，天然看不到旧页面。此前这里一律网络优先，每次
+       新开网页第一次进魔方都要把 627KB 文档重新下一次，白等一秒多。 */
+    if (url.search && url.search.indexOf('v=') !== -1) {
+      e.respondWith(navCacheFirst(req));
+      return;
+    }
     e.respondWith(
       fetch(req).then(function (res) {
         var copy = res.clone();
-        caches.open(CACHE).then(function (cache) { save(cache, req, copy); });
+        caches.open(CACHE).then(function (cache) { save(cache, req.url, copy); });
         return res;
       }).catch(function () {
         return caches.match(req, { ignoreSearch: true }).then(function (hit) {

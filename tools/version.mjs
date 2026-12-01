@@ -103,6 +103,10 @@ write('index.html', html);
 
 write('assets/app.js', appJs.replace(/var ASSET_V = '[\d.]+'/, `var ASSET_V = '${next}'`));
 
+/* cube.html 里的 ?v= 是 echarts / ui-select 这类「跨版本不常变」的共享资源，
+   刻意用固定标签 1.0.90，两个页面共用一份缓存；发版时不动它们，
+   否则每次发版用户都要为同一份文件重下 665KB。 */
+
 const sw = read('sw.js');
 write('sw.js', sw.replace(/var BUILD = '[\d.]+'/, `var BUILD = '${next}'`));
 
