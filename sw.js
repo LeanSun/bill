@@ -17,11 +17,9 @@ var CACHE = 'qz-v1';
    app.js 的 ?v= 它是不认识的，于是 skipWaiting 永远不触发、页面里
    那条「有新版本」就永远弹不出来（v1.0.88 上线后一直没人见过它，
    原因就在这里）。改这一个字符，换版当天就能收到提示。 */
-var BUILD = '1.12.9';
-/* 超过这个体积就不进缓存：魔方历史快照有 18MB，塞进来只会挤占配额 */
+var BUILD = '1.12.10';
+/* 超过这个体积就不进缓存：超大响应塞进来只会挤占配额 */
 var MAX_ENTRY = 6 * 1024 * 1024;
-/* 明确不缓存的资源 */
-var SKIP = ['cube-history'];
 
 self.addEventListener('install', function () {
   self.skipWaiting();
@@ -101,11 +99,6 @@ self.addEventListener('fetch', function (e) {
   var url;
   try { url = new URL(req.url); } catch (err) { return; }
   if (url.origin !== self.location.origin) return;
-
-  /* 大件（历史快照）直接放行，不进缓存 */
-  for (var i = 0; i < SKIP.length; i++) {
-    if (url.pathname.indexOf(SKIP[i]) !== -1) return;
-  }
 
   /* 页面：网络优先，失败才用缓存 */
   if (req.mode === 'navigate') {

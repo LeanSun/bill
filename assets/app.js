@@ -10,7 +10,7 @@
 
   /* 资源版本：本地静态页每次发布都得换 URL，否则浏览器会拿 max-age=600
      的旧副本 —— 改了样式/脚本却在页面上看不见，多半就是这一层。 */
-  var ASSET_V = '1.12.9';
+  var ASSET_V = '1.12.10';
 
   /* ---------------- 常量 ----------------
      SEED / 年份不再是脚本加载时就算好的常量：私人数据要等门禁脚本
@@ -7868,8 +7868,6 @@
       n.style.transition = '';
       n.style.transform = '';
       n.style.willChange = '';
-      n.style.removeProperty('--pt-x');
-      n.style.removeProperty('--pt-y');
     });
   }
 

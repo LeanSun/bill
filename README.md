@@ -226,7 +226,6 @@ assets/
   app.js                状态、渲染、图表、筛选、记账、主题、hash 路由
   sync.js               云同步层：登录、推拉、冲突二选一、备份导入导出
   boot.js               私人数据门禁：凭证匹配才去私有仓库取 BILL_DATA / cube-data.json
-  cube-history.js       魔方统计的历史版本页面快照，点更新日志时才加载（约 14MB）
   cubing-icons.css      @cubing/icons 的 webfont 声明（与 cuberoot.me 同一上游）
   cubing-icons.woff2    魔方种类 / 比赛项目图标字形，7.7KB，自托管
   echarts.min.js        图表库（本地引入，无 CDN 依赖）
@@ -570,7 +569,7 @@ node server/server.js
 | 1.8.0 – 1.8.5 | 1.0.103 – 1.0.108 | 预警 + 长按菜单 + 换肤 + 预算节奏 |
 | 1.9.0 – 1.9.8 | 1.0.109 – | 删两张卡 + 固定支出豁免 + 趋势双轴 + 年历配色 |
 | 1.10.0 | 1.0.110 | 常用备注 + 健康度 + 快照 + 恩格尔 + 资金瀑布 |
-| 1.11.0 – 1.12.9 | 1.0.111 – | 删三张卡 + 日志筛选并入卡片；1.12 起补魔方秒开与高消费描边 |
+| 1.11.0 – 1.12.10 | 1.0.111 – | 删三张卡 + 日志筛选并入卡片；1.12 起补魔方秒开与高消费描边 |
 
 > **跳号说明**：旧号 `1.0.56` 在历史里没有对应提交（`1.0.55` 之后直接是 `1.0.57`），所以不存在 v1.3.7；旧号 `1.0.54` 对应 v1.3.5，上线当天整版回滚，条目见下方 v1.3.5 小节。
 
@@ -774,6 +773,14 @@ node server/server.js
 - 之前 2 级用的是 100% 的 `--danger`，在浅色卡面上是整页最饱和的一笔，红边先于金额被看到；混 14% 卡面之后还是红，但不再「跳」出界面。
 
 
+#### 1.12.10 · 项目瘦身：删掉 18MB 从不触发的历史快照
+
+- **v1.12.10**（12-02）仓库从 **20.6MB 降到 2.5MB**，删的全是从没跑过的代码。
+- **`assets/cube-history.js`（18MB，占仓库 88%）**：里面是 12 个 v1.0.x 版本的整页 base64 快照，给更新日志里那颗「↗ 查看当时页面快照」用。但这个功能的入口是死循环 —— 按钮只在 `HISTORICAL_SNAPSHOTS[version]` 有值时才渲染，而快照只在**点击按钮后**才动态加载，所以按钮从来没出现过，18MB 一次都没下过。实际渲染出来的一直是「暂无历史页面快照」。删掉后文案改成「暂无记录链接」，其余不变。
+- **`cube.html` 清掉 10 个死函数**：`cubeDissolve`（v1.0.41 起删除动画改成整行滑出，粒子湮灭再也没用过）、`applyColPreset`、`catalogField`、`collectModalDraft`、`editCatalog`（只剩一层转发给 `editCatalogIcon`）、`filterGlyph`、`glideEaseX`（缓动已换 `glideEaseBack`）、`lubeCompareBar`、`lubeMetrics`、`nextVersion`。连 `.dissolve-layer` / `.dissolve-flash` 那套样式与两条 keyframes 一起删，共 7.8KB。注意 `initTopNav` 是 `(function initTopNav(){…})()` 立即执行，看着像死函数但不能删。
+- **`styles.css` 清掉 96 条死规则**（8.8KB）：`.ins-ring` / `.ins-bar` / `.ins-spark` / `.ins-heat` 那套旧洞察卡、`.ovs-*` 旧总览统计卡、`.iw-*` 旧收入周卡、`.cube-stat-*` 魔方速览、`.de-bar` 记账节奏、`.tb-*` 排行条、`.ds-cats` 分类占比等，对应元素在 `index.html` 与 `app.js` 里都已经不存在。
+- **13 个死 CSS 变量**：`--breath-lo/hi/ring-lo/ring-hi/glow` 两套主题共 10 个（v1.12.7 把异常呼吸改成字面量后失效）、`--pt-x` / `--pt-y`（翻页早就改用 Web Animations API 直接写 transform，变量只剩 `removeProperty`）。
+- **`sw.js`** 去掉 `SKIP = ['cube-history']` 与对应的放行分支，6MB 单条上限保留（防异常大响应）。
 #### 1.12.9 · 备份语义、装到主屏与五处手感
 
 - **v1.12.9**（12-02）修掉「备份提醒把人引向假备份」。筛选栏那颗按钮原来直接调 `exportCsv()`，取的是 `boardRecords()`，也就是「当前范围 × 当前筛选」——默认落在天视图，点一下只导出 1 条；更糟的是它无条件写 `BACKUP_KEY`，于是「30 天没备份」的提醒被一次 1 行的导出清掉，而 CSV 里没有 id 列，本来也导不回账本。
