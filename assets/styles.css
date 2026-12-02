@@ -935,7 +935,7 @@ html[data-theme="dark"] .cal-item:hover {
 .day-empty strong { font-size: 15px; }
 .day-empty span { font-size: 12.5px; color: var(--muted); }
 
-/* 关于这一天：三张图 */
+/* 今日统计：三张图 */
 .ins-title { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-top: 0; padding-top: 0; border-top: 0; flex: 0 0 auto; }
 .ins-title h3 { margin: 0; font-size: 15px; font-weight: 700; white-space: nowrap; }
 /* 右栏收窄后，标题和副标题并排放会互相挤：副标题让位，标题不再折行 */
@@ -1593,7 +1593,7 @@ html[data-theme="dark"] .ds-quick select, html[data-theme="dark"] .field select 
 /* 删掉均值、时段后，第二行让子类 / 快捷段独占整行，左右边界仍与第一行对齐 */
 .fx-sub-slot { grid-column: 1 / -1; }
 
-/* 「关于这一天」：一列竖向，六张卡压进一屏，不产生纵向滚动 */
+/* 「今日统计」：一列竖向，五张卡压进一屏，不产生纵向滚动 */
 .day-insights { grid-template-columns: minmax(0, 1fr); align-items: stretch; gap: 7px; }
 .day-ins-col { gap: 8px; padding: 14px 16px; }
 .ins-title { margin-top: 0; }
@@ -1726,7 +1726,7 @@ html[data-theme="dark"] .ds-quick select, html[data-theme="dark"] .field select 
 }
 
 /* ==================== 本轮：天页列宽 / 表单排布 / 剩余额度 / 折线 ==================== */
-/* 关于这一天缩到原来一半，腾出的宽度全部给当日明细 */
+/* 今日统计缩到原来一半，腾出的宽度全部给当日明细 */
 .cal-day { grid-template-columns: minmax(0, 276px) minmax(0, 1.42fr) minmax(0, .74fr); }
 
 /* 记一笔：按图里的纵向顺序排——类型 / 金额 / 分类子类 / 备注 / 保存。
@@ -3454,7 +3454,7 @@ html[data-theme="dark"] .ins-wd.is-today span { color: #ff9c74; }
    1. 最近记录：跨天分隔做成浅蓝圆角小柱，金额一律两位小数；
    2. 体重卡：去掉折线，改最近 7 次的数值 + 日期；
    3. 支出构成：ECharts 画布换成 HTML 金额榜；
-   4. 关于这一天 · 年度结余：条子换成储蓄率同款橙→红渐变。
+   4. 今日统计 · 年度结余：条子换成储蓄率同款橙→红渐变。
    ================================================================== */
 
 /* ---- 1. 跨天分隔：像分段控件那样一枚浅蓝圆角小柱 ---------------- */
@@ -3518,7 +3518,7 @@ html[data-theme="dark"] .ins-wd.is-today span { color: #ff9c74; }
 .spend-pct { flex: 0 0 40px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
 .spend-empty { padding: 24px 0; text-align: center; color: var(--muted); font-size: 11.5px; }
 
-/* ---- 4. 关于这一天 · 年度结余：储蓄率同款橙→红 ----------------- */
+/* ---- 4. 今日统计 · 年度结余：储蓄率同款橙→红 ----------------- */
 .ins-rest .ir-bar.is-year i {
   background: linear-gradient(90deg, var(--amber), var(--income)) !important;
 }
@@ -3558,7 +3558,7 @@ html[data-theme="dark"] .ins-rest .ir-bar.is-year i {
    ------------------------------------------------------------------
    1. 分类色压到同一明度带，危险色与收入红拉开；
    2. 支出构成加「金额 / 占比」切换；
-   3. 关于这一天五张卡统一「标题 + 关键读数 / 图表」骨架；
+   3. 今日统计五张卡统一「标题 + 关键读数 / 图表」骨架；
    4. 最近记录保持单行，压缩胶囊宽让 8 条尽量塞进屏宽；
    5. echarts 延后解析，判定移到 init，减少首屏阻塞。
    ================================================================== */
@@ -4797,7 +4797,7 @@ html[data-theme="dark"] .de-week { background: var(--surface); }
       · 表单：金额与「保存这笔」原本各占一行，合计 94px；并排后 42px（-52px）
       · 三格数字再薄 5px
    砍完 save.bottom ≈ 746、体重底边 ≈ 768，都在地址栏之上。
-   「关于这一天」同时改成两列：近 7 日 | 体重、今天花得多吗 | 当日分类、
+   「今日统计」同时改成两列：近 7 日 | 体重、今天花得多吗 | 当日分类、
    还剩多少通栏 —— 用 order 排，桌面那套 DOM 顺序原样不动。
    ================================================================== */
 @media (max-width: 620px) {
@@ -5219,7 +5219,7 @@ html[data-theme="dark"] .cal-cell.is-today:hover {
 .cal-year .ym-day.is-today {
   color: var(--today-ink) !important; background: transparent; font-weight: 800;
 }
-/* 「关于这一天」里标今天的两根柱子跟着走琥珀 */
+/* 「今日统计」里标今天的两根柱子跟着走琥珀 */
 .ins-bar.is-today b, .ins-wd.is-today b { background: var(--today-ink); }
 
 /* 4. 月格流光绕边：conic 每一档色标都换琥珀，白色高光保留 */
@@ -5425,13 +5425,6 @@ html.page-hidden .is-today::before {
   /* ui-select 把 font 写成简写 inherit，同权重 + important 钉死 */
   .ui-sel-trigger .ui-sel-input { font-size: 16px !important; }
 }
-
-/* v1.11.6 · 近 7 日结余折线 */
-.ins-balsvg { width:100%; height:30px; display:block; }
-.ins-balsvg .bal-zero { stroke:var(--border); stroke-width:1; stroke-dasharray:3 3; }
-.ins-balsvg .bal-line { fill:none; stroke:var(--primary); stroke-width:2; vector-effect:non-scaling-stroke; }
-.ins-balsvg circle { fill:var(--primary); }
-.ins-balsvg circle.is-now { fill:var(--ink); }
 
 /* v1.11.6 · 年度最贵榜单 */
 .priciest-body { display:grid; grid-template-columns:1fr 1fr; gap:14px; padding:4px 0 2px; flex:1 1 auto; min-height:0; }

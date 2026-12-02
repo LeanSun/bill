@@ -333,7 +333,7 @@
       }
       if (!dirty) {
         /* rev 没变就只记时间：adopt 会 setStore → renderAll，天页整块重建、
-           「关于这一天」的入场动画重播一遍，看起来就是页面在自动闪烁。
+           「今日统计」的入场动画重播一遍，看起来就是页面在自动闪烁。
            每分钟轮询、切回标签页都走这条路，所以这一层必须挡住。 */
         if (Number(s.rev) === Number(cfg.rev)) {
           lastSync = Date.now();

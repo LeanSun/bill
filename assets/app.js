@@ -10,7 +10,7 @@
 
   /* 资源版本：本地静态页每次发布都得换 URL，否则浏览器会拿 max-age=600
      的旧副本 —— 改了样式/脚本却在页面上看不见，多半就是这一层。 */
-  var ASSET_V = '1.12.10';
+  var ASSET_V = '1.12.11';
 
   /* ---------------- 常量 ----------------
      SEED / 年份不再是脚本加载时就算好的常量：私人数据要等门禁脚本
@@ -219,7 +219,7 @@
   var trendPeekRows = [];   /* v1.11.4 #16：柱底缩写，长按读精确值 */
   /* 状态每次落盘后的回调，云同步层（assets/sync.js）靠它知道"本地改了" */
   var STORE_HOOKS = [];
-  /* 数据版本：任何一次落盘 +1。「关于这一天」用它判断内容是否真变了，
+  /* 数据版本：任何一次落盘 +1。「今日统计」用它判断内容是否真变了，
      没变就复用原来的 DOM，不再重播入场动画 —— 这是消除自动闪烁的关键。 */
   var storeRev = 0;
   var lastFocused = null;
@@ -3820,14 +3820,12 @@
     }
   }
 
-  /* 天页「关于这一天」：单列竖向五张卡，全部内联 SVG / CSS，带 hover 与点击跳日。
+  /* 天页「今日统计」：单列竖向五张卡，全部内联 SVG / CSS，带 hover 与点击跳日。
      近 7 日支出 / 今天花得多吗 / 还剩多少 / 当日分类构成 / 体重记录。 */
   function dayInsightsHTML(p, key, items, de) {
-    var byDate = {}, netDate = {};
+    var byDate = {};
     allRecords().forEach(function (r) {
-      if (r.type === 'income') netDate[r.date] = (netDate[r.date] || 0) + r.amount;
-      else { byDate[r.date] = (byDate[r.date] || 0) + r.amount;
-        netDate[r.date] = (netDate[r.date] || 0) - r.amount; }
+      if (r.type !== 'income') byDate[r.date] = (byDate[r.date] || 0) + r.amount;
     });
     var d0 = new Date(key + 'T00:00:00');
     function at(off) {
@@ -3863,31 +3861,6 @@
         '<span>' + (isToday ? '今天' : WD[h.d.getDay()]) + '</span></button>';
     }).join('');
     var line7 = '<div class="ins-wds">' + bars7 + '</div>';
-    /* #2 近 7 日结余：逐日净收支累加成一条线，看的是「这一周钱在往哪走」。
-       柱子只能看单日花多少，连续几天小亏也看不出来；折线的斜率就是存钱速度。 */
-    var bal7 = [], run = 0;
-    for (var q = 6; q >= 0; q--) {
-      var bk = at(q).k;
-      run = round(run + (netDate[bk] || 0));
-      bal7.push({ k: bk, v: run });
-    }
-    var balMin = Math.min.apply(null, bal7.map(function (b) { return b.v; }).concat([0]));
-    var balMax = Math.max.apply(null, bal7.map(function (b) { return b.v; }).concat([1]));
-    var balRange = (balMax - balMin) || 1;
-    var balPts = bal7.map(function (b, i) {
-      return [2 + i / 6 * 116, 30 - 2 - ((b.v - balMin) / balRange) * 26];
-    });
-    var balLine = balPts.map(function (pt, i) {
-      return (i ? 'L' : 'M') + pt[0].toFixed(1) + ',' + pt[1].toFixed(1);
-    }).join(' ');
-    var zeroY = (30 - 2 - ((0 - balMin) / balRange) * 26).toFixed(1);
-    var balCard = '<svg class="ins-balsvg" viewBox="0 0 120 30" preserveAspectRatio="none" aria-hidden="true">' +
-      '<line class="bal-zero" x1="0" y1="' + zeroY + '" x2="120" y2="' + zeroY + '"/>' +
-      '<path class="bal-line" d="' + balLine + '"/>' +
-      balPts.map(function (pt, i) {
-        return '<circle cx="' + pt[0].toFixed(1) + '" cy="' + pt[1].toFixed(1) + '" r="1.5" class="' +
-          (i === 6 ? 'is-now' : '') + '"/>';
-      }).join('') + '</svg>';
 
     /* 3) 本月累计 / 今年收支：本月剩余拿近 6 个完整月的月均当参照，
        今年结余直接是当年收入减支出 —— 两个口径都写在卡片脚注里 */
@@ -4075,9 +4048,7 @@
         '<span class="ins-key' + (mNow < 0 ? ' is-over' : '') + '">' + fmtYuan(mNow) + '</span>') +
       card('当日分类构成', catCard, 3, '',
         '<span class="ins-key">' + fmtYuan(catTotal) + '</span>') +
-      card('体重记录', weightCard, 4, 'is-weight', weightKey) +
-      card('近 7 日结余', balCard, 5, 'is-balance',
-        '<span class="ins-key' + (run < 0 ? ' is-over' : '') + '">' + fmtYuan(run) + '</span>');
+      card('体重记录', weightCard, 4, 'is-weight', weightKey);
   }
 
   /* 左栏内容随当天分类数变化：先按紧凑排版，仍超高就整体等比缩小，
@@ -4325,9 +4296,9 @@
       (wVal ? '<button type="button" class="dw-clear" id="weightClear" title="删除这天的体重" aria-label="删除这天的体重">×</button>' : '') +
       '</form>';
 
-    /* 「关于这一天」按内容签名复用 DOM：轮询 / 筛选重绘时只要数据没变，
+    /* 「今日统计」按内容签名复用 DOM：轮询 / 筛选重绘时只要数据没变，
        节点原样保留，insIn 入场动画不会重播 —— 这是消除自动闪烁的关键。 */
-    /* 搜索 / 分类筛选只改 items（当日明细），「关于这一天」用的是 allRecords 全量，
+    /* 搜索 / 分类筛选只改 items（当日明细），「今日统计」用的是 allRecords 全量，
        所以签名里绝不能含 items / de / di —— 否则每敲一个字就重建一次、动画重播。
        数据真变化由 storeRev 捕捉，日期变化由 key 捕捉。 */
     var insSig = [key, document.documentElement.getAttribute('data-theme'), storeRev].join('|');
@@ -4411,7 +4382,7 @@
       '<div class="day-cat-list">' + catRowsHTML + '</div>' +
       '</div>' +
       '<div class="day-ins-col">' +
-      '<div class="ins-title"><h3>关于这一天</h3><span>五张小图，看今天处在什么位置</span></div>' +
+      '<div class="ins-title"><h3>今日统计</h3><span>五张小图，看今天处在什么位置</span></div>' +
       '<div class="day-insights" data-sig="' + esc(insSig) + '"' + (reuseIns ? ' data-static="1"' : '') + '>' +
       (reuseIns ? '' : dayInsightsHTML(p, key, items, de)) + '</div>' +
       '</div>';
@@ -7546,7 +7517,7 @@
         return;
       }
 
-      /* 「关于这一天」里的柱/格/折线点都带日期，点一下就翻到那天 */
+      /* 「今日统计」里的柱/格/折线点都带日期，点一下就翻到那天 */
       var jd = e.target.closest('[data-jump-day]');
       if (jd) { jumpToDay(jd.dataset.jumpDay); return; }
 
