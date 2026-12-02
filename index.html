@@ -11,10 +11,17 @@
 <meta name="description" content="轻账 — 个人收支看板，基于 2024 — 2026 账单明细，含统计图表与记账管理。" data-page-node-id="052TDaXFdNplxWEYdGCWaQ">
 <meta name="theme-color" content="#0d121c" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#f5f7fa" media="(prefers-color-scheme: light)">
+<!-- 装到主屏：Android / 桌面走 manifest，iOS 还得单独喂一套 apple-* -->
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="轻账">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='11' fill='%234a6cf7'/%3E%3Crect x='8' y='21' width='6' height='12' rx='2.5' fill='white' opacity='.55'/%3E%3Crect x='17' y='13' width='6' height='20' rx='2.5' fill='white' opacity='.8'/%3E%3Crect x='26' y='7' width='6' height='26' rx='2.5' fill='white'/%3E%3C/svg%3E" data-page-node-id="ljD9H3EvTZuStNxnHHhOfD">
 <title>轻账 · 收支看板</title>
 <link rel="stylesheet" href="assets/ui-select.css?v=1.0.90">
-<link rel="stylesheet" href="assets/styles.css?v=1.12.8" data-page-node-id="PDhu2Eq2DJOfjhIdpPBdYj">
+<link rel="stylesheet" href="assets/styles.css?v=1.12.9" data-page-node-id="PDhu2Eq2DJOfjhIdpPBdYj">
 </head>
 <body class="is-booting" data-page-node-id="tMyPJ5SSZhJcCq6bXrfJH7">
 <script>setTimeout(function(){document.body.classList.remove("is-booting")},3000)</script>
@@ -390,7 +397,7 @@
                 <input type="hidden" id="payReimbDate" autocomplete="off">
               </div>
               <label class="ri-note"><span>内容</span><input type="text" id="payReimbNote" placeholder="例如：打车、差旅、打印" maxlength="24" autocomplete="off"></label>
-              <label class="ri-amt"><span>金额</span><input type="number" id="payReimbAmount" step="0.01" min="0.01" placeholder="0.00" autocomplete="off"></label>
+              <label class="ri-amt"><span>金额</span><input type="number" id="payReimbAmount" inputmode="decimal" step="0.01" min="0.01" placeholder="0.00" autocomplete="off"></label>
               <button type="submit" class="btn btn-primary">添加</button>
             </form>
             <ul class="pay-reimb-list" id="payReimbList"></ul>
@@ -463,7 +470,7 @@
             <button type="button" class="ct-ico" id="resetFilters" aria-label="重置筛选" title="重置筛选" data-page-node-id="3cg6iVSNMCYIEHOFLvm7ht">
               <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" data-page-node-id="tkLzCDyYu9sEfZEO4x0JaM"><path d="M4 5v5h5M20 19v-5h-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" data-page-node-id="zI5QVbrLOGn1NmTv8TVyBm"/><path d="M19.2 9A7.5 7.5 0 0 0 6.1 6.1L4 10m16 4-2.1 3.9A7.5 7.5 0 0 1 4.8 15" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" data-page-node-id="S0EpPGvgdrf6hAg65K5pB0"/></svg><span class="reset-label">重置</span>
             </button>
-            <button type="button" class="ct-ico" id="exportBtn" aria-label="导出本月" title="导出本月 CSV" data-page-node-id="xbkNEukBmBpV8ExGUnwMYr">
+            <button type="button" class="ct-ico" id="exportBtn" aria-label="备份与导出" title="备份与导出" aria-haspopup="menu" aria-expanded="false" data-page-node-id="xbkNEukBmBpV8ExGUnwMYr">
               <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" data-page-node-id="nS4kDeYBHJ87Olw6Y8kusV"><path d="M12 3v11m0 0 4-4m-4 4-4-4M4 17v3h16v-3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" data-page-node-id="S7HrFSax9eeQRZywb5vkDt"/></svg>
             </button>
             <button type="button" class="ct-ico ct-filter-toggle" id="ctFilterToggle" aria-label="展开筛选" aria-expanded="false" aria-controls="ctFilters" title="筛选">
@@ -581,7 +588,7 @@
         <label class="field ef-sub" data-page-node-id="gI9sPqdOaunr7MZw2g0OaS"><span data-page-node-id="I47FJB5uPQmSr45M1b7UEl">子类</span><select id="fSub" data-page-node-id="M8cPYp4c3VsHERofnooBL5"></select><i class="field-note" id="fSubNote" data-page-node-id="nGO8iRQyAariDGOo6rymBA">留空自动识别</i></label>
         <label class="field ef-amount" data-page-node-id="5KeO03fZaE8bXQKgjshOT3">
           <span data-page-node-id="vEZoDVSNmhQVZF2nJ2twSj">金额 <em data-page-node-id="etEIbW1xpAvJ7bMpVDBKVQ">*</em></span>
-          <div class="amount-input" data-page-node-id="vmGuxgiqYd0Fv3OKcJkVTp"><i data-page-node-id="fcbDbqR1B2cCQyZJodIEHE">¥</i><input type="number" id="fAmount" step="0.01" min="0.01" placeholder="0.00" required autocomplete="off" data-page-node-id="N1lMCCKjjJKGWT6cJZO95c"></div>
+          <div class="amount-input" data-page-node-id="vmGuxgiqYd0Fv3OKcJkVTp"><i data-page-node-id="fcbDbqR1B2cCQyZJodIEHE">¥</i><input type="number" id="fAmount" inputmode="decimal" step="0.01" min="0.01" placeholder="0.00" required autocomplete="off" data-page-node-id="N1lMCCKjjJKGWT6cJZO95c"></div>
         </label>
       </div>
       <p class="form-error" id="formError" hidden data-page-node-id="qk1d3CLCzwFHdDEUaFCCiU"></p>
@@ -726,6 +733,13 @@
   <button type="button" data-act="copy" role="menuitem"><i class="cm-ico">⧉</i>复制该日到今天</button>
 </div>
 
+<!-- 备份与导出：点筛选栏那颗下载图标弹出来。
+     完整备份是 JSON，含全部账单，能还原；CSV 只给 Excel 看。 -->
+<div class="cell-menu" id="exportMenu" hidden role="menu" aria-label="备份与导出">
+  <button type="button" data-exp="backup" role="menuitem"><i class="cm-ico">⤓</i>完整备份（可还原）</button>
+  <button type="button" data-exp="csv" role="menuitem"><i class="cm-ico">▤</i>全部记录 CSV</button>
+</div>
+
 <!-- 快捷键帮助：? 键唤起，列出页面可用的键盘操作 -->
 <div class="help-backdrop" id="helpBackdrop" hidden>
   <div class="help-card" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
@@ -768,7 +782,7 @@
     <svg viewBox="0 0 24 24" fill="none"><path d="M20 11a8 8 0 1 0-2.3 6.6M20 5v6h-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
   </span>
   <span class="ub-text">
-    <b>有新版本可用<i class="ub-ver" id="ubVer">v1.12.8</i></b>
+    <b>有新版本可用<i class="ub-ver" id="ubVer">v1.12.9</i></b>
     <em>刷新即用，账目和设置都不会丢</em>
   </span>
   <button type="button" class="ub-btn" id="updateNow">立即刷新</button>
@@ -778,12 +792,12 @@
 </div>
 
 <script src="assets/echarts.min.js?v=1.0.90" defer></script>
-<script src="assets/vault.js?v=1.12.8"></script>
-<script src="assets/boot.js?v=1.12.8"></script>
+<script src="assets/vault.js?v=1.12.9"></script>
+<script src="assets/boot.js?v=1.12.9"></script>
 <script src="assets/ui-select.js?v=1.0.90"></script>
-<script src="assets/app.js?v=1.12.8"></script>
+<script src="assets/app.js?v=1.12.9"></script>
 <script>window.addEventListener("load",function(){try{UISelect.init()}catch(e){}});</script>
-<script src="assets/sync.js?v=1.12.8"></script>
+<script src="assets/sync.js?v=1.12.9"></script>
 <script>
 /* 离线加速：静态资源走本地缓存，页面本身始终取最新（详见 sw.js 顶部说明）。
    localhost 也算安全上下文，本地调试同样注册，省得两套行为。

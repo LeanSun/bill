@@ -10,7 +10,7 @@
 
   /* 资源版本：本地静态页每次发布都得换 URL，否则浏览器会拿 max-age=600
      的旧副本 —— 改了样式/脚本却在页面上看不见，多半就是这一层。 */
-  var ASSET_V = '1.12.8';
+  var ASSET_V = '1.12.9';
 
   /* ---------------- 常量 ----------------
      SEED / 年份不再是脚本加载时就算好的常量：私人数据要等门禁脚本
@@ -4307,7 +4307,7 @@
       '<label><span>子类</span><select id="qSub"></select></label>' +
       '</div>' +
       '<div class="dq-bottom">' +
-      '<div class="dq-amount"><i>¥</i><input type="number" id="qAmount" step="0.01" min="0.01" placeholder="0.00" required autocomplete="off" aria-label="金额"></div>' +
+      '<div class="dq-amount"><i>¥</i><input type="number" id="qAmount" inputmode="decimal" step="0.01" min="0.01" placeholder="0.00" required autocomplete="off" aria-label="金额"></div>' +
       '<button type="submit" class="btn btn-primary">保存这笔</button>' +
       '</div>' +
       '<p class="dq-error" id="qError" hidden></p>' +
@@ -5830,6 +5830,8 @@
   }
 
   function commitEntry(v) {
+    /* 编辑也要能撤销：金额、分类改错了能一眼退回去。快照必须在写入之前拍。 */
+    var snapBefore = v.editingId ? snapshotStore() : '';
     var amount = Number(v.amount);
     if (!isFinite(amount) || amount <= 0) return '请输入大于 0 的金额。';
     if (!v.date || !/^\d{4}-\d{2}-\d{2}$/.test(v.date)) return '请选择有效日期。';
@@ -5852,6 +5854,10 @@
     if (v.editingId) {
       state.store.edited[v.editingId] = rec;
       toast('已更新「' + rec.note + '」', 'info');
+      /* 300ms 后再挂撤销条：弹窗还在退场，立刻显示会被遮罩压在下面。 */
+      (function (snap, label, id) {
+        setTimeout(function () { showUndo(label, snap, id); }, 300);
+      })(snapBefore, '已修改「' + rec.note + '」 ' + fmtYuan(rec.amount), rec.id);
     } else {
       state.store.added.push(rec);
       /* 刚记的这笔带上身份证：接下来 4 秒内，它那一行会闪一下、亮一框 */
@@ -6083,40 +6089,92 @@
     showUndo(label, snap, id);
   }
 
+  /* ---------------- 备份 / 导出 菜单 ---------------- */
+  var exportMenu = null;
+  function closeExportMenu() {
+    if (exportMenu) exportMenu.hidden = true;
+    var eb = $('exportBtn');
+    if (eb) eb.setAttribute('aria-expanded', 'false');
+  }
+  function bindExportMenu() {
+    exportMenu = $('exportMenu');
+    var btn = $('exportBtn');
+    if (btn) btn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      if (!exportMenu) return;
+      if (!exportMenu.hidden) { closeExportMenu(); return; }
+      exportMenu.hidden = false;
+      btn.setAttribute('aria-expanded', 'true');
+      /* 定位：贴着按钮下沿、右对齐；下面放不开就翻到上面 */
+      var r = btn.getBoundingClientRect();
+      var w = exportMenu.offsetWidth, h = exportMenu.offsetHeight;
+      var left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8));
+      var top = r.bottom + 6;
+      if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 6);
+      exportMenu.style.left = Math.round(left) + 'px';
+      exportMenu.style.top = Math.round(top) + 'px';
+      exportMenu.style.setProperty('--cm-ox', Math.round(r.right - left - 16) + 'px');
+      exportMenu.style.setProperty('--cm-oy', '10px');
+      var first = exportMenu.querySelector('button');
+      if (first) first.focus();
+    });
+    if (!exportMenu) return;
+    exportMenu.addEventListener('click', function (e) {
+      var it = e.target.closest ? e.target.closest('button[data-exp]') : null;
+      if (!it) return;
+      closeExportMenu();
+      if (it.getAttribute('data-exp') === 'csv') exportCsv();
+      else takeSnapshot(false);
+    });
+    document.addEventListener('click', function (e) {
+      if (!exportMenu || exportMenu.hidden) return;
+      if (exportMenu.contains(e.target)) return;
+      if (e.target.closest && e.target.closest('#exportBtn')) return;
+      closeExportMenu();
+    });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeExportMenu(); });
+  }
+
   /* ---------------- 导出 CSV ---------------- */
   function csvCell(s) { return '"' + String(s === null || s === undefined ? '' : s).replace(/"/g, '""') + '"'; }
   function exportCsv() {
-    var rows = boardRecords();
-    if (!rows.length) { toast('当前范围内没有可导出的记录', 'warn'); return; }
+    /* v1.12.9：以前这里走 boardRecords()，即「当前范围 × 当前筛选」。
+       默认落在"今天"的天视图时点一下只导出 1 条，而按钮写的是「导出」——
+       这是把"备份"误解成"导出一屏"。现在固定导出全部记录，
+       筛选只影响屏幕，不影响备份。 */
+    var rows = sortedDesc(allRecords());
+    if (!rows.length) { toast('还没有可导出的记录', 'warn'); return; }
     var lines = ['日期,分类,子类,子类来源,项目备注,类型,金额'];
     rows.forEach(function (r) {
       /* 子类一列本来就在；这一列补上它是手选还是关键词自动认的，导出后能分清脏数据 */
       var subFrom = r.subExplicit ? '手选' : (r.sub ? '自动' : '—');
       lines.push([csvCell(r.date), csvCell(r.category), csvCell(r.sub), csvCell(subFrom), csvCell(r.note), r.type === 'income' ? '收入' : '支出', r.amount.toFixed(2)].join(','));
     });
-    var b = rangeBounds();
-    var tag = state.scale === 'day' ? dateKey(b.from)
-      : state.scale === 'year' ? String(state.calMonth.year)
-        : state.scale === 'week' ? dateKey(b.from) + '_' + dateKey(b.to)
-          : state.calMonth.year + '-' + pad2(state.calMonth.month);
     var blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
     var url = URL.createObjectURL(blob);
     var a = document.createElement('a');
     a.href = url;
-    a.download = '轻账_' + tag + '.csv';
+    a.download = '轻账_全部_' + todayStr() + '.csv';
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
-    /* v1.8.5：导出即成"备份过一次"，备份提醒的计时从这里重新起算 */
-    try { localStorage.setItem(BACKUP_KEY, String(Date.now())); } catch (e) { /* noop */ }
-    toast('已导出 ' + rows.length + ' 条记录', 'success');
+    /* CSV 只供 Excel 看，导不回来：不算"备份过一次"，计时交给完整备份去重置 */
+    toast('已导出全部 ' + rows.length + ' 条记录', 'success');
   }
 
   function takeSnapshot(silent) {
     if (LOCKED) return;
+    /* 只导 state.store 的话，文件里只有「增量」（新增 / 修改 / 删除），
+       基础账单在私有仓库的种子数据里 —— 换台机器导入就只剩几条改动。
+       把 allRecords() 摊平成完整列表一起写进去，这份文件才是自包含的。 */
+    var all = allRecords().map(function (r) {
+      return { id: r.id, date: r.date, type: r.type, category: r.category,
+               sub: r.sub || '', note: r.note, amount: r.amount };
+    });
     var payload = {
-      app: '轻账', version: 'v1.10.0', exportedAt: new Date().toISOString(),
+      app: '轻账', version: 'v' + ASSET_V, exportedAt: new Date().toISOString(),
+      count: all.length, records: all,
       store: state.store, layout: state.layout,
       theme: state.theme, catColors: state.catColors || {}
     };
@@ -6124,13 +6182,15 @@
     var url = URL.createObjectURL(blob);
     var a = document.createElement('a');
     a.href = url;
-    a.download = '轻账_快照_' + todayStr() + '.json';
+    a.download = '轻账_完整备份_' + todayStr() + '.json';
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
     try { localStorage.setItem(SNAP_KEY, String(Date.now())); } catch (e) { /* noop */ }
-    if (!silent) toast('本地快照已下载', 'success');
+    /* 真正能还原的那一份，才配重置「多久没备份了」的计时 */
+    try { localStorage.setItem(BACKUP_KEY, String(Date.now())); } catch (e) { /* noop */ }
+    if (!silent) toast('完整备份已下载 · 共 ' + all.length + ' 条', 'success');
   }
   function checkAutoSnapshot() {
     var last = 0;
@@ -6155,7 +6215,8 @@
     if (tip && now - tip < 7 * DAY) return;
     try { localStorage.setItem(BACKUP_TIP_KEY, String(now)); } catch (e) { /* noop */ }
     var days = last ? Math.floor((now - last) / DAY) : 0;
-    toast(last ? '账本已经 ' + days + ' 天没备份了，点「导出」存一份 CSV' : '账本还没备份过，点「导出」存一份 CSV 更稳当',
+    toast(last ? '账本已经 ' + days + ' 天没备份了，点右上「备份」存一份完整备份'
+      : '账本还没备份过，点右上「备份」存一份完整备份更稳当',
       'info', { ms: 6500 });
   }
 
@@ -6925,6 +6986,14 @@
   }
 
   function bindEvents() {
+    /* 数字框防误改：聚焦中的 type=number，鼠标滚轮从上面划过会直接加减数值。
+       记完账把鼠标移开很容易滚到金额框上，金额就悄悄变了。
+       这里让滚轮只滚页面，不动数值。 */
+    document.addEventListener('wheel', function (e) {
+      var t = e.target;
+      if (!t || t.tagName !== 'INPUT' || t.type !== 'number') return;
+      if (document.activeElement === t) t.blur();
+    }, { passive: true });
     /* #16 返回顶部：滚动超过一屏才出现，点一下平滑回顶 */
     var backTop = $('backTop');
     if (backTop) {
@@ -7435,7 +7504,10 @@
       else if (mq.addListener) mq.addListener(place);
     })();
     if ($('boardReset')) $('boardReset').addEventListener('click', resetBoardFilters);
-    if ($('exportBtn')) $('exportBtn').addEventListener('click', exportCsv);
+    /* v1.12.9：那颗按钮以前直接调 exportCsv，而 CSV 走的是"当前范围"，
+       默认在天视图点一下只导出 1 条，却把"多久没备份"的计时清零了。
+       现在改成菜单：完整备份（JSON，能还原）与全部 CSV，两件事分开。 */
+    bindExportMenu();
 
     /* v1.8.5：最近记录「全部」浮层的开关。放这里而不是每次重绘都绑，
        避免 renderSubBar 反复重绘时叠加监听。 */
@@ -8845,6 +8917,22 @@
     /* 魔方页在后台先热起来：点导航时不再等 iframe 加载 + 图表首绘。
        v1.12.5：原来是死等 700ms 才动手；改成「一有空就挂，最晚 700ms」——
        浏览器空闲时提前把 627KB 文档拉进缓存，忙的时候行为跟以前一致。 */
+    /* v1.12.9：多开页面（两个标签、或网页 + 已装到主屏的 PWA）以前各存各的内存副本：
+       A 记的一笔写进密屉，B 还抱着旧的那份，B 再记一笔就把 A 的整份覆盖掉。
+       这里盯住密屉：别的页面写过了就解密、灌回来、重绘。 */
+    window.addEventListener('storage', function (e) {
+      if (!e || e.key !== 'qingzhang.vault.ledger.v1' || !e.newValue) return;
+      if (!window.QZ_VAULT_KEY || !window.QZVault || !window.QZ) return;
+      if (window.__qzTabSync) return;
+      window.__qzTabSync = true;
+      window.QZVault.load(window.QZ_VAULT_KEY, 'ledger').then(function (s) {
+        window.__qzTabSync = false;
+        if (!s || !Array.isArray(s.added)) return;
+        try { window.QZ.setStore(s); } catch (err) { return; }
+        toast('另一个页面改过账本，已同步过来', 'info', { low: true });
+      }, function () { window.__qzTabSync = false; });
+    });
+
     if (window.requestIdleCallback) requestIdleCallback(mountCube, { timeout: 700 });
     else setTimeout(mountCube, 700);
     requestAnimationFrame(function () {
