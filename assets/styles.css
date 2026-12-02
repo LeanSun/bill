@@ -2297,9 +2297,6 @@ html[data-theme="dark"] .wk-col.is-weekend .wk-head {
 .pt-ghost { pointer-events: none !important; user-select: none; }
 .wk-col.is-today, .ym-day.is-today { position: relative; }
 
-#overview .cube-mini-card { padding: 16px !important; }
-#overview .cube-mini-card .card-head { padding: 2px 4px 10px !important; }
-
 /* ================= v1.0.34：今日呼吸灯 / 统计卡标题留白修正 ================= */
 
 /* ---- 1. 今日提示：取消渐变光晕与小圆点，改成整格底色柔和呼吸 ---- */
@@ -3891,6 +3888,10 @@ html[data-theme="dark"] .card:hover { border-color: color-mix(in srgb, var(--pri
 @media (max-width: 720px) {
   .spend-spark { display: none; }
 }
+/* v1.12.12：390px 下 5 段内容挤不进一行，「32% 预算」会被切掉半个字 */
+@media (max-width: 620px) {
+  .spend-bud { display: none; }
+}
 
 /* v1.0.68：重置筛选按钮（⟳）加长 —— 从 36px 方钮改成带文字的长胶囊 */
 .ct-right #resetFilters {
@@ -4162,6 +4163,12 @@ html[data-theme="dark"] .day-list.is-today .dl-cat {
   gap: 7px; min-height: 130px;
 }
 .pay-reimb-hint .empty-ico { width: 30px; height: 30px; color: var(--muted); opacity: .75; }
+
+/* v1.12.12：报销卡与社保卡同高（各 15 行）。列表 / 空态吃掉剩余高度，
+   否则右下会空出一整块 —— 空白比矮卡片更显乱。 */
+#view-overview .reimb-card { display: flex; flex-direction: column; }
+#view-overview .reimb-card .pay-reimb-list { flex: 1 1 auto; max-height: none; }
+#view-overview .reimb-card .pay-reimb-hint:not([hidden]) { flex: 1 1 auto; margin-top: 12px; }
 
 /* ==================================================================
    v1.0.78 · C 组：异常标记 / 周几热力 / 占比趋势

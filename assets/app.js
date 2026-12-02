@@ -10,7 +10,7 @@
 
   /* 资源版本：本地静态页每次发布都得换 URL，否则浏览器会拿 max-age=600
      的旧副本 —— 改了样式/脚本却在页面上看不见，多半就是这一层。 */
-  var ASSET_V = '1.12.11';
+  var ASSET_V = '1.12.12';
 
   /* ---------------- 常量 ----------------
      SEED / 年份不再是脚本加载时就算好的常量：私人数据要等门禁脚本
@@ -1757,7 +1757,10 @@
     o.xAxis = catAxis(p, labels, {
       boundaryGap: state.trendScope !== 'income',
       axisLabel: {
-        color: p.muted, fontSize: 10, fontFamily: p.font, interval: 0,
+        /* v1.12.12：写死 interval:0 在手机（362px）里会让 10/11/12 月叠在一起，
+           改成按卡宽算：桌面 8 列（777px）仍是 0，手机自动隔一个显示。 */
+        color: p.muted, fontSize: 10, fontFamily: p.font,
+        interval: labelInterval('chartTrend', labels.length, 34),
         /* 12 格挤在 380px 里，写「26/11」会一根贴一根；改成一月一个「11月」，
            年份交给副标题。近 12 月那档的第一格补上「25/12」，把起点年份说清。 */
         formatter: function (v, i) {
@@ -1850,6 +1853,7 @@
           (diff >= 0 ? '+' : '−') + Math.abs(diff).toFixed(1) + ' kg';
       }
     }
+    var spanDays = ts.length > 1 ? (ts[ts.length - 1] - ts[0]) / 864e5 : 0;
     var o = baseOption(p);
     o.grid = { left: 6, right: 14, top: 22, bottom: 6, containLabel: true };
     o.tooltip = tooltipCommon(p, {
@@ -1872,13 +1876,23 @@
        时间轴自己挑刻度，标签统一写成 25.03 这种「年.月」 */
     o.xAxis = {
       type: 'time', boundaryGap: false,
+      /* v1.12.12：time 轴默认挑 7 天档，40 条记录（40 天）就印出 7 个刻度，
+         标签还全是重复的「26.10」。两个约束：刻度间隔下限 10 天（短跨度只剩
+         3~4 个刻度），标签格式按跨度切 —— 长跨度仍用「年.月」，短跨度改「月.日」。 */
+      splitNumber: 4, minInterval: 10 * 864e5,
       axisLine: { lineStyle: { color: p.border } }, axisTick: { show: false },
       splitLine: { show: false },
       axisLabel: {
         color: p.muted, fontSize: 10.5, fontFamily: p.font, hideOverlap: true,
-        formatter: function (v) {
+        /* time 轴的 minInterval / splitNumber 只能建议刻度密度，实际仍可能给出
+           7 个（40 天数据）。这里按刻度序号隔一个留空，稳定压到 3~4 个。 */
+        formatter: function (v, i) {
+          if (i % 2) return '';
           var d = new Date(v);
-          return String(d.getFullYear()).slice(2) + '.' + ('0' + (d.getMonth() + 1)).slice(-2);
+          if (spanDays > 400) {
+            return String(d.getFullYear()).slice(2) + '.' + ('0' + (d.getMonth() + 1)).slice(-2);
+          }
+          return (d.getMonth() + 1) + '.' + d.getDate();
         }
       }
     };
@@ -2945,8 +2959,13 @@
     if (!values.length) { svg.innerHTML = ''; return; }
     w = w || 120; h = h || 34;
     var pad = 2;
-    var min = Math.min.apply(null, values.concat([0]));
-    var max = Math.max.apply(null, values.concat([1]));
+    /* v1.12.12：旧版把 0 硬塞进取值域，收入从 10 万掉到 0 时 spark 会变成
+       一整块实心面积，四格里三格是细线、一格是色块，看着像两种组件。
+       现在贴合数据本身（上下各留 12% 余量），四格都是同一种「形状」。 */
+    var lo = Math.min.apply(null, values), hi = Math.max.apply(null, values);
+    if (hi === lo) hi = lo + 1;
+    var padV = (hi - lo) * .12;
+    var min = lo - padV, max = hi + padV;
     var range = (max - min) || 1;
     var pts = values.map(function (v, i) {
       return [pad + (i / Math.max(1, values.length - 1)) * (w - 2 * pad), h - pad - ((v - min) / range) * (h - 2 * pad)];
@@ -8187,7 +8206,7 @@
      让所有旧记录自动作废）。消费日历提到第二位，下面三张图并排，
      社保 / 报销各占半宽 —— 分享给别人打开就是这一张。 */
   var DEFAULT_LAYOUT = {
-    v: 18,
+    v: 19,
     order: ['kpi', 'calheat', 'trend', 'donut', 'balance', 'priciest', 'weight', 'stack', 'top',
       'cubestats', 'cubeyear', 'cubetype',
       'cubebrand', 'cubeprice', 'compyear', 'compprov', 'compprice',
@@ -8195,14 +8214,20 @@
     spans: {
       /* v1.9.1：趋势卡 4x6 时表头占 78、小结占 73，画布只剩 136px —— 12 根柱子
          挤在里面读不出高低。加高到 8 行，画布回到 250 上下。 */
-      kpi: [12, 3], calheat: [12, 7], trend: [4, 8], donut: [4, 6], balance: [4, 6],
-      priciest: [4, 6],
-      weight: [5, 5], stack: [4, 5], top: [3, 5],
+      kpi: [12, 3], calheat: [12, 7],
+      /* v1.12.12：每行跨度之和必须正好 12，否则 dense 流会在行尾留半格空洞。
+         行 1 = 趋势 8 + (构成 4 / 结余 4 上下叠)；行 2 = 4+4+4；行 3 = 走势整行。
+         高度按内容定：构成是 4 行列表（约 250px）→ 5 行；结余折线 4 行刚好，
+         两者叠起来 9 行，与趋势卡等高。 */
+      trend: [8, 9], donut: [4, 5], balance: [4, 4],
+      priciest: [4, 6], weight: [4, 6], top: [4, 6],
+      stack: [12, 7],
       cubestats: [12, 3],
       cubeyear: [6, 5], cubetype: [6, 5],
       cubebrand: [4, 5], cubeprice: [4, 5], compyear: [4, 5],
       compprov: [6, 5], compprice: [6, 5],
-      salary: [6, 15], reimb: [6, 7]
+      /* 末尾两张等高：报销矮一截时右下会空出一大块，比留白更刺眼 */
+      salary: [6, 15], reimb: [6, 15]
     }
   };
   var ovGrid = null, ovEditing = false;
@@ -8225,7 +8250,7 @@
     return '板块';
   }
   function validLayout(L) {
-    return !!(L && L.v === 18 && Array.isArray(L.order) && L.spans && typeof L.spans === 'object');
+    return !!(L && L.v === 19 && Array.isArray(L.order) && L.spans && typeof L.spans === 'object');
   }
   function readLayout() {
     try { var o = JSON.parse(localStorage.getItem(LAYOUT_KEY)); if (validLayout(o)) return o; } catch (e) { /* noop */ }
@@ -8241,7 +8266,7 @@
     el.style.gridRow = 'span ' + h;
   }
   function collectLayout() {
-    var L = { v: 18, order: [], spans: {} };
+    var L = { v: 19, order: [], spans: {} };
     if (!ovGrid) return L;
     Array.prototype.forEach.call(ovGrid.children, function (el) {
       if (!el.classList || !el.classList.contains('ov-panel')) return;
