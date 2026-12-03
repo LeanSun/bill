@@ -10,7 +10,7 @@
 
   /* 资源版本：本地静态页每次发布都得换 URL，否则浏览器会拿 max-age=600
      的旧副本 —— 改了样式/脚本却在页面上看不见，多半就是这一层。 */
-  var ASSET_V = '1.13.1';
+  var ASSET_V = '1.13.2';
 
   /* ---------------- 常量 ----------------
      SEED / 年份不再是脚本加载时就算好的常量：私人数据要等门禁脚本
@@ -1763,7 +1763,7 @@
            数，标在哪里都会压住一个；均值改成写在上面那行小结里（见 renderTrendSum）。 */
         markLine: expAvg > 0 ? {
           silent: true, symbol: 'none', animation: false,
-          lineStyle: { type: [4, 4], color: withAlpha(p.text2, .38), width: 1.2 },
+          lineStyle: { type: [4, 4], color: withAlpha(p.expense, .55), width: 1.2 },
           label: { show: false },
           data: [{ yAxis: round(expAvg) }]
         } : undefined
@@ -1777,23 +1777,21 @@
         /* z 压在柱子下面：线从柱背后穿过，只在柱间与柱顶之上露出来 */
         showSymbol: !dual, z: dual ? 1 : 3, yAxisIndex: dual ? 1 : 0,
         data: rows.map(function (r) { return r.income; }),
-        /* v1.13.1：收入从红转中性墨色。红+绿在这张小图里是两个互相拆台的强色，
-           而收入本质是「支出的参照」——用中性，柱子的量级才浮得出来。 */
-        lineStyle: { width: dual ? 1.8 : 2.4, color: withAlpha(p.text2, dual ? .62 : .92) },
-        itemStyle: { color: p.text2, borderColor: p.surface, borderWidth: 2 },
+        lineStyle: { width: dual ? 1.8 : 2.4, color: withAlpha(p.income, dual ? .58 : 1) },
+        itemStyle: { color: p.income, borderColor: p.surface, borderWidth: 2 },
         /* 不再铺面积：工资这种每月几乎一样的收入会是一条贴在顶上的水平线，
            面积一直填到轴底，整张图变成一块红底，柱子全被盖住。
            细线 + 上方的小结数字，比一片色块读得清楚。 */
         emphasis: { focus: 'series' },
         label: {
           show: state.trendScope === 'income', position: 'top', distance: 4,
-          color: p.text2, fontSize: 9.5, fontFamily: p.font, fontWeight: 600,
+          color: p.income, fontSize: 9.5, fontFamily: p.font, fontWeight: 600,
           formatter: function (o2) { return shortYuan(o2.value); }
         }
       });
     }
     var o = baseOption(p);
-    o.color = [p.expense, p.text2];
+    o.color = [p.expense, p.income];
     /* 图上不放图例：上面那行小结里「支出 / 收入」两个词已经用同一个色标了，
        既省掉 40px 的顶部留白（这张卡只剩 185px 给图，横轴刻度会被挤没），
        也不用在同一张卡里出现两套「谁是谁」。 */
@@ -1859,7 +1857,7 @@
         valAxis(p, {
           position: 'right',
           max: incMax > 0 ? Math.ceil(incMax * 1.2 / 1000) * 1000 : undefined,
-          axisLabel: { color: withAlpha(p.text2, .8), fontSize: 10, fontFamily: p.font, formatter: fmtAxis },
+          axisLabel: { color: withAlpha(p.income, .85), fontSize: 10, fontFamily: p.font, formatter: fmtAxis },
           splitLine: { show: false }
         })
       ];
@@ -2212,13 +2210,13 @@
     var cum = cumulative(rows);
     var labels = rows.map(function (r) { return r.label; });
     var o = baseOption(p);
-    o.color = [p.text2, p.primary];
+    o.color = [p.primary, p.income];
     o.grid = { left: 6, right: 52, top: 42, bottom: 6, containLabel: true };
     o.legend = {
       top: 2, right: 2, itemWidth: 10, itemHeight: 10, itemGap: 16, icon: 'roundRect',
       textStyle: { color: p.text2, fontSize: 11.5, fontFamily: p.font },
       data: [
-        { name: '月度净额', itemStyle: { color: p.text2 } },
+        { name: '月度净额', itemStyle: { color: p.income } },
         { name: '累计结余', itemStyle: { color: p.primary } }
       ]
     };
@@ -2240,9 +2238,7 @@
           return {
             value: r.balance,
             itemStyle: {
-              /* v1.13.1：正负本来就用「零轴上下 + 圆角方向」说了两遍，
-                 再叠一对红绿是第三次；改成中性灰阶，把彩色留给累计结余那条线。 */
-              color: pos ? gradV(withAlpha(p.text2, .46), withAlpha(p.text2, .1)) : gradV(withAlpha(p.muted, .42), withAlpha(p.muted, .08)),
+              color: pos ? gradV(withAlpha(p.income, .9), withAlpha(p.income, .18)) : gradV(withAlpha(p.expense, .9), withAlpha(p.expense, .18)),
               borderRadius: pos ? [4, 4, 0, 0] : [0, 0, 4, 4]
             }
           };
