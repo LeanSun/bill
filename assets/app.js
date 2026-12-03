@@ -10,7 +10,7 @@
 
   /* 资源版本：本地静态页每次发布都得换 URL，否则浏览器会拿 max-age=600
      的旧副本 —— 改了样式/脚本却在页面上看不见，多半就是这一层。 */
-  var ASSET_V = '1.12.12';
+  var ASSET_V = '1.13.0';
 
   /* ---------------- 常量 ----------------
      SEED / 年份不再是脚本加载时就算好的常量：私人数据要等门禁脚本
@@ -1879,15 +1879,14 @@
       /* v1.12.12：time 轴默认挑 7 天档，40 条记录（40 天）就印出 7 个刻度，
          标签还全是重复的「26.10」。两个约束：刻度间隔下限 10 天（短跨度只剩
          3~4 个刻度），标签格式按跨度切 —— 长跨度仍用「年.月」，短跨度改「月.日」。 */
-      splitNumber: 4, minInterval: 10 * 864e5,
+      /* v1.12.13：只有 30~40 天时 ECharts 会退到「月」这一档，只剩 1~2 个刻度；
+         上限 5 个、下限 10 天，按跨度算，日历短的也有 4 个左右。 */
+      splitNumber: 4, minInterval: Math.max(10, Math.ceil(spanDays / 5)) * 864e5,
       axisLine: { lineStyle: { color: p.border } }, axisTick: { show: false },
       splitLine: { show: false },
       axisLabel: {
         color: p.muted, fontSize: 10.5, fontFamily: p.font, hideOverlap: true,
-        /* time 轴的 minInterval / splitNumber 只能建议刻度密度，实际仍可能给出
-           7 个（40 天数据）。这里按刻度序号隔一个留空，稳定压到 3~4 个。 */
-        formatter: function (v, i) {
-          if (i % 2) return '';
+        formatter: function (v) {
           var d = new Date(v);
           if (spanDays > 400) {
             return String(d.getFullYear()).slice(2) + '.' + ('0' + (d.getMonth() + 1)).slice(-2);

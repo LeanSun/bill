@@ -30,9 +30,9 @@ select.ui-native-select {
   display: flex; align-items: center; gap: 6px;
   width: 100%; min-width: 0; height: 36px;
   padding: 0 10px 0 12px;
-  border: 1px solid var(--ui-line); border-radius: 9px;
+  border: 1px solid var(--ui-line); border-radius: var(--radius-sm);
   background: var(--ui-surface); color: var(--ui-ink);
-  font-size: 12.5px; font-weight: 650; line-height: 1;
+  font-size: var(--fs-sm); font-weight: 600; line-height: 1;
   cursor: pointer;
   transition: border-color .16s ease, box-shadow .16s ease, background-color .16s ease;
 }
@@ -121,7 +121,7 @@ select.ui-native-select {
   padding: 7px 10px;
   border: 0; border-radius: 8px;
   background: transparent; color: var(--ui-ink);
-  font-size: 12.5px; font-weight: 600; line-height: 1.4;
+  font-size: var(--fs-sm); font-weight: 600; line-height: 1.4;
   text-align: left; white-space: nowrap;
   overflow: hidden; text-overflow: ellipsis;
   box-shadow: none; transform: none;
@@ -156,7 +156,7 @@ select.ui-native-select {
 .ui-sel-option.is-selected.is-active::before { background: var(--ui-primary); }
 .ui-sel-empty {
   padding: 16px 10px; text-align: center;
-  color: var(--ui-muted); font-size: 12px;
+  color: var(--ui-muted); font-size: var(--fs-xs);
 }
 
 /* ---------- 4. 三张表的筛选行（魔方子页） ---------- */
@@ -164,10 +164,10 @@ select.ui-native-select {
 #competitions .cb-head .fx-row .ui-sel-trigger,
 #lubricants .fx-bar .fx-row .ui-sel-trigger {
   height: 36px !important; min-height: 36px !important;
-  border: 1px solid var(--ui-line) !important; border-radius: 9px !important;
+  border: 1px solid var(--ui-line) !important; border-radius: var(--radius-sm) !important;
   background: var(--ui-surface) !important;
   box-shadow: 0 1px 3px rgba(24, 39, 75, .06) !important;
-  font-size: 12.5px !important; font-weight: 650 !important;
+  font-size: var(--fs-sm) !important; font-weight: 600 !important;
   padding: 0 10px 0 12px !important;
   flex: 0 1 auto;
 }
@@ -180,7 +180,7 @@ select.ui-native-select {
   height: 28px !important; min-height: 28px !important;
   padding: 0 4px !important;
   border: 0 !important; background: transparent !important; box-shadow: none !important;
-  font-size: 15px !important; font-weight: 800 !important;
+  font-size: var(--fs-lg) !important; font-weight: 700 !important;
   font-variant-numeric: tabular-nums;
   justify-content: center !important; text-align: center !important;
   gap: 2px;
@@ -196,12 +196,12 @@ select.ui-native-select {
 .field .ui-sel-trigger,
 .ef-field .ui-sel-trigger {
   width: 100%;
-  height: auto; min-height: 42px; flex: 0 0 auto;   /* 与 .field input 同高（13px 字号 + 10px 内距） */
+  height: auto; min-height: 48px; flex: 0 0 auto;   /* v1.12.13：与 .field input 同高 48 */
   padding: 0 10px 0 12px;
-  border-radius: 9px;
+  border-radius: var(--radius-sm);
   border-color: var(--ui-line);
   background: var(--ui-surface2);
-  font-size: 13px; font-weight: 600;
+  font-size: var(--fs-sm); font-weight: 600;
 }
 .field .ui-sel-trigger:hover {
   background: var(--ui-surface);
@@ -214,11 +214,11 @@ select.ui-native-select {
 /* 天页右侧那个紧凑的「＋ 记一笔」小表单：select 只有 32px / 11.5px */
 .ds-quick .ui-sel-trigger {
   /* flex 列里必须钉死：不然父级行高不够时会被压成 23px（select 当年是 32） */
-  width: 100%; height: 32px; min-height: 32px; flex: 0 0 32px;
+  width: 100%; height: 40px; min-height: 40px; flex: 0 0 40px;
   padding: 0 6px 0 8px; gap: 4px;
-  border-radius: 8px; border-color: var(--ui-line);
+  border-radius: var(--radius-sm); border-color: var(--ui-line);
   background: var(--ui-surface2);
-  font-size: 11.5px; font-weight: 600;
+  font-size: var(--fs-2xs); font-weight: 600;
 }
 .ds-quick .ui-sel-trigger .ui-sel-caret { width: 12px; height: 12px; flex-basis: 12px; }
 .ds-quick .ui-sel-trigger.is-open,
@@ -232,7 +232,7 @@ html[data-density="cube"] .field .ui-sel-trigger {
   padding: 0 12px;
   border-radius: 10px;
   background: var(--ui-surface);
-  font-size: 15px;
+  font-size: var(--fs-lg);
   font-weight: 600;
 }
 html[data-density="cube"] .field .ui-sel-caret { width: 16px; height: 16px; flex-basis: 16px; }
