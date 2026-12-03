@@ -21,7 +21,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='11' fill='%234a6cf7'/%3E%3Crect x='8' y='21' width='6' height='12' rx='2.5' fill='white' opacity='.55'/%3E%3Crect x='17' y='13' width='6' height='20' rx='2.5' fill='white' opacity='.8'/%3E%3Crect x='26' y='7' width='6' height='26' rx='2.5' fill='white'/%3E%3C/svg%3E" data-page-node-id="ljD9H3EvTZuStNxnHHhOfD">
 <title>轻账 · 收支看板</title>
 <link rel="stylesheet" href="assets/ui-select.css?v=1.0.90">
-<link rel="stylesheet" href="assets/styles.css?v=1.13.0" data-page-node-id="PDhu2Eq2DJOfjhIdpPBdYj">
+<link rel="stylesheet" href="assets/styles.css?v=1.13.1" data-page-node-id="PDhu2Eq2DJOfjhIdpPBdYj">
 </head>
 <body class="is-booting" data-page-node-id="tMyPJ5SSZhJcCq6bXrfJH7">
 <script>setTimeout(function(){document.body.classList.remove("is-booting")},3000)</script>
@@ -433,6 +433,11 @@
                 <div class="cmp-body" id="cmpMonths" data-page-node-id="J88EMUnNpUNEmXyQTWkzGC"></div>
               </div>
             </div>
+            <!-- v1.13.1 · 手机端：年月周天那排收进这颗按钮（桌面不显示） -->
+            <button type="button" class="ct-scale" id="scaleBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="scaleMenu" aria-label="切换时间粒度">
+              <span id="scaleBtnText">天</span>
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
             <button type="button" class="ct-nav-btn" id="calNext" aria-label="下一段" title="下一段（→）" data-page-node-id="yAnIVco4RBuOnL1KKxHo64">
               <svg viewBox="0 0 24 24" fill="none" data-page-node-id="ctQhQgyxLoUKpFBKkRzE5C"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-page-node-id="96PGktjg54w0LxZOL4IyqR"/></svg>
             </button>
@@ -740,6 +745,14 @@
   <button type="button" data-exp="csv" role="menuitem"><i class="cm-ico">▤</i>全部记录 CSV</button>
 </div>
 
+<!-- v1.13.1 · 时间粒度浮层：手机上替代工具条里那排「年 月 周 天」 -->
+<div class="cell-menu scale-menu" id="scaleMenu" hidden role="menu" aria-label="时间粒度">
+  <button type="button" data-scale="year" role="menuitemradio" aria-checked="false">按年</button>
+  <button type="button" data-scale="month" role="menuitemradio" aria-checked="false">按月</button>
+  <button type="button" data-scale="week" role="menuitemradio" aria-checked="false">按周</button>
+  <button type="button" data-scale="day" role="menuitemradio" aria-checked="false">按天</button>
+</div>
+
 <!-- 快捷键帮助：? 键唤起，列出页面可用的键盘操作 -->
 <div class="help-backdrop" id="helpBackdrop" hidden>
   <div class="help-card" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
@@ -782,7 +795,7 @@
     <svg viewBox="0 0 24 24" fill="none"><path d="M20 11a8 8 0 1 0-2.3 6.6M20 5v6h-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
   </span>
   <span class="ub-text">
-    <b>有新版本可用<i class="ub-ver" id="ubVer">v1.13.0</i></b>
+    <b>有新版本可用<i class="ub-ver" id="ubVer">v1.13.1</i></b>
     <em>刷新即用，账目和设置都不会丢</em>
   </span>
   <button type="button" class="ub-btn" id="updateNow">立即刷新</button>
@@ -792,12 +805,12 @@
 </div>
 
 <script src="assets/echarts.min.js?v=1.0.90" defer></script>
-<script src="assets/vault.js?v=1.13.0"></script>
-<script src="assets/boot.js?v=1.13.0"></script>
+<script src="assets/vault.js?v=1.13.1"></script>
+<script src="assets/boot.js?v=1.13.1"></script>
 <script src="assets/ui-select.js?v=1.0.90"></script>
-<script src="assets/app.js?v=1.13.0"></script>
+<script src="assets/app.js?v=1.13.1"></script>
 <script>window.addEventListener("load",function(){try{UISelect.init()}catch(e){}});</script>
-<script src="assets/sync.js?v=1.13.0"></script>
+<script src="assets/sync.js?v=1.13.1"></script>
 <script>
 /* 离线加速：静态资源走本地缓存，页面本身始终取最新（详见 sw.js 顶部说明）。
    localhost 也算安全上下文，本地调试同样注册，省得两套行为。

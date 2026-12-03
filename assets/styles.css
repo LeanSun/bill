@@ -515,6 +515,21 @@ html[data-theme="dark"] .ico-moon { display: block; }
 /* 框内按钮 34（40 - 2×2 内距 - 1×2 边框），和分段控件「外框 40 / 内块 34」同一套 */
 .cal-toolbar .ct-nav-btn { width: 34px; height: 34px; flex: 0 0 34px; }
 .cal-toolbar .ct-title { height: 34px; padding: 0 8px; }
+/* v1.13.1 · 手机端的粒度按钮（桌面隐藏） */
+.ct-scale {
+  display: none; align-items: center; justify-content: center; gap: 1px;
+  flex: 0 0 auto; min-width: 34px; height: 34px; padding: 0 7px;
+  border: 0; border-radius: var(--radius-sm); background: var(--surface);
+  color: var(--text-2); font-size: var(--fs-sm); font-weight: 600; line-height: 1;
+  transition: background-color .2s, color .2s;
+}
+.ct-scale svg { width: 11px; height: 11px; flex: 0 0 11px; color: var(--muted); }
+.ct-scale.is-open { background: var(--primary-soft); color: var(--primary); }
+.scale-menu { min-width: 118px; }
+.scale-menu button.is-active { color: var(--primary); font-weight: 700; }
+.scale-menu button.is-active::after {
+  content: '✓'; margin-left: auto; padding-left: 12px; font-size: var(--fs-2xs);
+}
 .cal-toolbar .seg { height: 40px; box-sizing: border-box; padding: 2px; }
 .cal-toolbar .seg button { height: 100%; padding: 0 6px; display: grid; place-items: center; }
 .cal-toolbar .seg .seg-ind { top: 2px; left: 2px; width: calc((100% - 4px) / var(--seg-n)); height: calc(100% - 4px); }
@@ -1338,6 +1353,12 @@ body.modal-cell .mc-date { display: inline-flex; }
   .day-insights { grid-template-columns: 1fr; }
   .dl-cat { grid-template-columns: 4px 72px minmax(0, 1fr) auto; gap: 8px; padding: 9px; }
     .date-pop { width: min(302px, calc(100vw - 56px)); }
+}
+/* v1.13.1 · 手机端工具条：粒度的四个按钮收进日期框右侧一颗「天 ▾」。
+   390px 下原来「日期一行 + 粒度一行 + 搜索一行」占三行 148px，收完少一行 47px。 */
+@media (max-width: 620px) {
+  .cal-toolbar #scaleSeg { display: none; }
+  .ct-scale { display: inline-flex; }
 }
 @media (max-width: 620px) {
   .sidebar { gap: 9px; padding: 10px 12px; }

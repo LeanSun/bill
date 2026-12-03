@@ -10,7 +10,7 @@
 
   /* 资源版本：本地静态页每次发布都得换 URL，否则浏览器会拿 max-age=600
      的旧副本 —— 改了样式/脚本却在页面上看不见，多半就是这一层。 */
-  var ASSET_V = '1.13.0';
+  var ASSET_V = '1.13.1';
 
   /* ---------------- 常量 ----------------
      SEED / 年份不再是脚本加载时就算好的常量：私人数据要等门禁脚本
@@ -1326,7 +1326,7 @@
       }
     }
     syncFilterUI();
-    setSegActive($('scaleSeg'), 'data-scale', state.scale);
+    setScaleActive(state.scale);
     if (state.view !== 'calendar') setView('calendar');
     renderBoard();
     renderCharts('calendar');
@@ -1345,7 +1345,7 @@
     state.calMonth = { year: Number(m[1]), month: Number(m[2]) };
     state.anchorDate = key;
     state.focusDate = key;
-    setSegActive($('scaleSeg'), 'data-scale', 'day');
+    setScaleActive('day');
     if (state.view !== 'calendar') setView('calendar');
     renderBoard();
     renderCharts('calendar');
@@ -1356,7 +1356,7 @@
     state.calMonth = { year: Number(y), month: Number(m) };
     state.anchorDate = '';
     state.focusDate = '';
-    setSegActive($('scaleSeg'), 'data-scale', 'month');
+    setScaleActive('month');
     renderBoard();
     renderCharts('calendar');
   }
@@ -1379,7 +1379,82 @@
     setAnchor(d);
     state.scale = 'day';
     state.focusDate = '';
-    setSegActive($('scaleSeg'), 'data-scale', 'day');
+    setScaleActive('day');
+  }
+  /* ---------------- 时间粒度菜单（v1.13.1，只在手机端出现） ----------------
+     v1.13.1：390px 下「年 月 周 天」那排独占一行，工具条被迫折成三行，
+     日历被压下去 148px。手机上把它收成日期框右侧一颗「天 ▾」，点开再选；
+     桌面（≥620px）仍是原来那排分段按钮，这颗按钮 display:none。
+     选中态只有一处真相：setSegActive 写分段控件，syncScaleUI 把同一份值
+     抄到按钮文案和菜单勾选上，两条路径（点分段 / 点菜单）都走 setScaleActive。 */
+  var SCALE_LABEL = { year: '年', month: '月', week: '周', day: '天' };
+  function syncScaleUI(v) {
+    v = String(v || 'day');
+    var lab = SCALE_LABEL[v] || '天';
+    var t = $('scaleBtnText');
+    if (t) t.textContent = lab;
+    var btn = $('scaleBtn');
+    if (btn) btn.setAttribute('aria-label', '时间粒度：' + lab + '，点击切换');
+    var menu = $('scaleMenu');
+    if (!menu) return;
+    var items = [].slice.call(menu.querySelectorAll('button[data-scale]'));
+    items.forEach(function (b) {
+      var on = b.getAttribute('data-scale') === v;
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
+  }
+  function setScaleActive(v) {
+    setSegActive($('scaleSeg'), 'data-scale', v);
+    syncScaleUI(v);
+  }
+  function closeScaleMenu() {
+    var menu = $('scaleMenu'), btn = $('scaleBtn');
+    if (menu) menu.hidden = true;
+    if (btn) {
+      btn.setAttribute('aria-expanded', 'false');
+      btn.classList.remove('is-open');
+    }
+  }
+  function bindScaleMenu() {
+    var btn = $('scaleBtn'), menu = $('scaleMenu');
+    syncScaleUI(state.scale);
+    if (!btn || !menu) return;
+    btn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      if (!menu.hidden) { closeScaleMenu(); return; }
+      menu.hidden = false;
+      btn.setAttribute('aria-expanded', 'true');
+      btn.classList.add('is-open');
+      /* 贴着按钮下沿、右对齐；下面放不开就翻到上面（和备份菜单同一套算法） */
+      var r = btn.getBoundingClientRect();
+      var w = menu.offsetWidth, h = menu.offsetHeight;
+      var left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8));
+      var top = r.bottom + 6;
+      if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 6);
+      menu.style.left = Math.round(left) + 'px';
+      menu.style.top = Math.round(top) + 'px';
+      menu.style.setProperty('--cm-ox', Math.round(r.right - left - 16) + 'px');
+      menu.style.setProperty('--cm-oy', '10px');
+      var on = menu.querySelector('button.is-active') || menu.querySelector('button');
+      if (on) on.focus();
+    });
+    menu.addEventListener('click', function (e) {
+      var it = e.target.closest ? e.target.closest('button[data-scale]') : null;
+      if (!it) return;
+      var v = it.getAttribute('data-scale');
+      closeScaleMenu();
+      /* setScale 内部会调 setScaleActive，按钮文案与勾选自动跟上 */
+      if (v && v !== state.scale) setScale(v);
+    });
+    document.addEventListener('click', function (e) {
+      if (menu.hidden) return;
+      if (menu.contains(e.target)) return;
+      if (e.target.closest && e.target.closest('#scaleBtn')) return;
+      closeScaleMenu();
+    });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeScaleMenu(); });
+    window.addEventListener('resize', function () { if (!menu.hidden) closeScaleMenu(); });
   }
   function setScale(s) {
     softReset();                        /* 翻到一半换粒度：先把动画收干净 */
@@ -1395,7 +1470,7 @@
       state.calMonth = { year: d.getFullYear(), month: d.getMonth() + 1 };
     }
     state.focusDate = '';
-    setSegActive($('scaleSeg'), 'data-scale', s);
+    setScaleActive(s);
     renderBoard();
     renderCharts('calendar');
   }
@@ -1688,7 +1763,7 @@
            数，标在哪里都会压住一个；均值改成写在上面那行小结里（见 renderTrendSum）。 */
         markLine: expAvg > 0 ? {
           silent: true, symbol: 'none', animation: false,
-          lineStyle: { type: [4, 4], color: withAlpha(p.expense, .55), width: 1.2 },
+          lineStyle: { type: [4, 4], color: withAlpha(p.text2, .38), width: 1.2 },
           label: { show: false },
           data: [{ yAxis: round(expAvg) }]
         } : undefined
@@ -1702,21 +1777,23 @@
         /* z 压在柱子下面：线从柱背后穿过，只在柱间与柱顶之上露出来 */
         showSymbol: !dual, z: dual ? 1 : 3, yAxisIndex: dual ? 1 : 0,
         data: rows.map(function (r) { return r.income; }),
-        lineStyle: { width: dual ? 1.8 : 2.4, color: withAlpha(p.income, dual ? .58 : 1) },
-        itemStyle: { color: p.income, borderColor: p.surface, borderWidth: 2 },
+        /* v1.13.1：收入从红转中性墨色。红+绿在这张小图里是两个互相拆台的强色，
+           而收入本质是「支出的参照」——用中性，柱子的量级才浮得出来。 */
+        lineStyle: { width: dual ? 1.8 : 2.4, color: withAlpha(p.text2, dual ? .62 : .92) },
+        itemStyle: { color: p.text2, borderColor: p.surface, borderWidth: 2 },
         /* 不再铺面积：工资这种每月几乎一样的收入会是一条贴在顶上的水平线，
            面积一直填到轴底，整张图变成一块红底，柱子全被盖住。
            细线 + 上方的小结数字，比一片色块读得清楚。 */
         emphasis: { focus: 'series' },
         label: {
           show: state.trendScope === 'income', position: 'top', distance: 4,
-          color: p.income, fontSize: 9.5, fontFamily: p.font, fontWeight: 600,
+          color: p.text2, fontSize: 9.5, fontFamily: p.font, fontWeight: 600,
           formatter: function (o2) { return shortYuan(o2.value); }
         }
       });
     }
     var o = baseOption(p);
-    o.color = [p.expense, p.income];
+    o.color = [p.expense, p.text2];
     /* 图上不放图例：上面那行小结里「支出 / 收入」两个词已经用同一个色标了，
        既省掉 40px 的顶部留白（这张卡只剩 185px 给图，横轴刻度会被挤没），
        也不用在同一张卡里出现两套「谁是谁」。 */
@@ -1782,7 +1859,7 @@
         valAxis(p, {
           position: 'right',
           max: incMax > 0 ? Math.ceil(incMax * 1.2 / 1000) * 1000 : undefined,
-          axisLabel: { color: withAlpha(p.income, .85), fontSize: 10, fontFamily: p.font, formatter: fmtAxis },
+          axisLabel: { color: withAlpha(p.text2, .8), fontSize: 10, fontFamily: p.font, formatter: fmtAxis },
           splitLine: { show: false }
         })
       ];
@@ -2135,13 +2212,13 @@
     var cum = cumulative(rows);
     var labels = rows.map(function (r) { return r.label; });
     var o = baseOption(p);
-    o.color = [p.primary, p.income];
+    o.color = [p.text2, p.primary];
     o.grid = { left: 6, right: 52, top: 42, bottom: 6, containLabel: true };
     o.legend = {
       top: 2, right: 2, itemWidth: 10, itemHeight: 10, itemGap: 16, icon: 'roundRect',
       textStyle: { color: p.text2, fontSize: 11.5, fontFamily: p.font },
       data: [
-        { name: '月度净额', itemStyle: { color: p.income } },
+        { name: '月度净额', itemStyle: { color: p.text2 } },
         { name: '累计结余', itemStyle: { color: p.primary } }
       ]
     };
@@ -2163,7 +2240,9 @@
           return {
             value: r.balance,
             itemStyle: {
-              color: pos ? gradV(withAlpha(p.income, .9), withAlpha(p.income, .18)) : gradV(withAlpha(p.expense, .9), withAlpha(p.expense, .18)),
+              /* v1.13.1：正负本来就用「零轴上下 + 圆角方向」说了两遍，
+                 再叠一对红绿是第三次；改成中性灰阶，把彩色留给累计结余那条线。 */
+              color: pos ? gradV(withAlpha(p.text2, .46), withAlpha(p.text2, .1)) : gradV(withAlpha(p.muted, .42), withAlpha(p.muted, .08)),
               borderRadius: pos ? [4, 4, 0, 0] : [0, 0, 4, 4]
             }
           };
@@ -5775,7 +5854,7 @@
       var out = !(rec.date >= dateKey(b.from) && rec.date <= dateKey(b.to));
       if (out || state.scale === 'year') {
         var d = new Date(rec.date + 'T00:00:00');
-        if (state.scale === 'year') { state.scale = 'month'; setSegActive($('scaleSeg'), 'data-scale', 'month'); }
+        if (state.scale === 'year') { state.scale = 'month'; setScaleActive('month'); }
         setAnchor(d);
         renderBoard();
         renderCharts('calendar');
@@ -7363,7 +7442,7 @@
       }
       if (b.dataset.weekStart) {
         state.scale = 'week';
-        setSegActive($('scaleSeg'), 'data-scale', 'week');
+        setScaleActive('week');
         setAnchor(new Date(b.dataset.weekStart + 'T00:00:00'));
         state.focusDate = '';
         renderBoard(); renderCharts('calendar'); closeCmp(); return;
@@ -7497,6 +7576,7 @@
        默认在天视图点一下只导出 1 条，却把"多久没备份"的计时清零了。
        现在改成菜单：完整备份（JSON，能还原）与全部 CSV，两件事分开。 */
     bindExportMenu();
+    bindScaleMenu();
 
     /* v1.8.5：最近记录「全部」浮层的开关。放这里而不是每次重绘都绑，
        避免 renderSubBar 反复重绘时叠加监听。 */
@@ -8884,7 +8964,7 @@
     initOverviewLayout();
     initPay();
     syncFilterUI();
-    setSegActive($('scaleSeg'), 'data-scale', state.scale);
+    setScaleActive(state.scale);
     renderAll();
     enableSegDragAll();
 
