@@ -10,7 +10,7 @@
 
   /* 资源版本：本地静态页每次发布都得换 URL，否则浏览器会拿 max-age=600
      的旧副本 —— 改了样式/脚本却在页面上看不见，多半就是这一层。 */
-  var ASSET_V = '1.13.2';
+  var ASSET_V = '1.13.3';
 
   /* ---------------- 常量 ----------------
      SEED / 年份不再是脚本加载时就算好的常量：私人数据要等门禁脚本
@@ -3374,13 +3374,13 @@
       if (names.length) {
         var base = catColor(p, cat);
         sub = '<span class="seg-ind" aria-hidden="true"></span>';
-        sub += '<button type="button" class="ct-sub" data-sub="all" style="--c:' + p.primary + ';--ink:' + catInk(p, p.primary) + '">全部<b>' + tot + '</b></button>';
+        sub += '<button type="button" class="ct-sub" data-sub="all" style="--c:' + p.primary + ';--ink:' + catInk(p, p.primary) + '"><span class="ct-sub-t">全部</span><b>' + tot + '</b></button>';
         names.forEach(function (name, i) {
           var n = counts[name] || 0;
           var step = names.length <= 1 ? .1 : (i / Math.max(1, names.length - 1)) * .5;
           var col = mixColor(base, p.surface, .1 + step * .45);
           sub += '<button type="button" class="ct-sub' + (n ? '' : ' is-empty') + '" data-sub="' + esc(name) +
-            '" style="--c:' + col + ';--ink:' + catInk(p, col) + '">' + esc(name) + '<b>' + n + '</b></button>';
+            '" style="--c:' + col + ';--ink:' + catInk(p, col) + '">' + '<span class="ct-sub-t">' + esc(name) + '</span><b>' + n + '</b></button>';
         });
       }
       subBox.innerHTML = sub;

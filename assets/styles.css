@@ -530,9 +530,12 @@ html[data-theme="dark"] .ico-moon { display: block; }
 .scale-menu button.is-active::after {
   content: '✓'; margin-left: auto; padding-left: 12px; font-size: var(--fs-2xs);
 }
-.cal-toolbar .seg { height: 40px; box-sizing: border-box; padding: 2px; }
-.cal-toolbar .seg button { height: 100%; padding: 0 6px; display: grid; place-items: center; }
-.cal-toolbar .seg .seg-ind { top: 2px; left: 2px; width: calc((100% - 4px) / var(--seg-n)); height: calc(100% - 4px); }
+/* 这三条只管「年/月/周/天」与「全部/支/收」两排（都带 seg-sm）。
+   原写法是 .cal-toolbar .seg，把筛选行的 #catRow / #subRow 一起收了进去：
+   display:grid 让按钮里的「名称」和 <b>数字</b> 各成一行，数字被挤到名称下面。 */
+.cal-toolbar .seg-sm { height: 40px; box-sizing: border-box; padding: 2px; }
+.cal-toolbar .seg-sm button { height: 100%; padding: 0 6px; display: grid; place-items: center; }
+.cal-toolbar .seg-sm .seg-ind { top: 2px; left: 2px; width: calc((100% - 4px) / var(--seg-n)); height: calc(100% - 4px); }
 .ct-count { flex: 0 0 70px; width: 70px; text-align: center; font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .ct-vr { width: 1px; height: 28px; background: var(--border); flex: 0 0 1px; }
 
@@ -588,6 +591,16 @@ html[data-theme="dark"] .ico-moon { display: block; }
   font-variant-numeric: tabular-nums;
 }
 .sub-seg .is-empty { opacity: .5; }
+/* 子类按钮：名称与数字同排。名称先让位（可省略），数字始终完整 ——
+   窄列时不会出现「共享单车…」把数字一起吃掉。 */
+.sub-seg .ct-sub { display: flex; align-items: center; justify-content: center; }
+.sub-seg .ct-sub-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sub-seg .ct-sub b { flex: 0 0 auto; }
+@media (max-width: 860px) {
+  .sub-seg button { font-size: var(--fs-2xs); }
+  .sub-seg .ct-sub b { padding: 0 2px; margin-left: 2px; }
+}
+
 
 /* 右侧控件不参与收缩；筛选区独占第二行 */
 .ct-right { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; margin-left: auto; }
