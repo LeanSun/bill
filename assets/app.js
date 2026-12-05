@@ -10,7 +10,7 @@
 
   /* 资源版本：本地静态页每次发布都得换 URL，否则浏览器会拿 max-age=600
      的旧副本 —— 改了样式/脚本却在页面上看不见，多半就是这一层。 */
-  var ASSET_V = '1.13.6';
+  var ASSET_V = '1.14.0';
 
   /* ---------------- 常量 ----------------
      SEED / 年份不再是脚本加载时就算好的常量：私人数据要等门禁脚本
@@ -148,8 +148,8 @@
     ],
     '娱乐': [
       { name: '魔方', keys: ['魔方', '魔表', '五阶', '六七阶', '天马', '威龙', '傲速', '补件', '磁铁', '贴纸'] },
-      { name: '订阅服务', keys: ['iCloud', '会员', '网盘', '迅雷', '订阅'] },
-      { name: '话费', keys: ['话费', '短信费', '流量'] },
+      { name: '订阅服务', keys: ['iCloud', '会员', '网盘', '迅雷', '订阅', '短信费', '短信', '彩信'] },
+      { name: '话费', keys: ['话费', '流量'] },
       { name: '学习', keys: ['教材', '考试报名', '资料费', '书籍', '荧光笔', '涂卡笔', '印台', '网课', '课程', '课本', '试卷', '打印', '复印', '文具', '笔袋', '学费', '培训', '报名', '书'] },
       { name: '比赛', keys: ['比赛', '台球', '扑克', '俄挺', '单杠', '握力器'] },
       { name: '电子产品', keys: ['平板', 'RTX', 'I5', '主板', '内存条', '固态硬盘', '移动硬盘', '机箱', '电源', '散热', '摄像', '手写笔', '数据线', '鼠标垫', '电池', '补光灯', '显示器', '键盘', '手柄', '保护壳', '钢化膜', '连接线', '扎带', '修打印机'] },
@@ -4201,6 +4201,53 @@
     return out;
   }
 
+  /* ---------------- 每月固定支出 · 常备提醒（v1.14.0） ----------------
+     以前这块只在「看今天」的天页面里出现，而且最多列 3 条。房租、宽带、
+     话费按金额排在前面，金额最小的短信费 / 订阅永远轮不到显示 —— 每月都漏。
+     现在挪到网格上方，做成一条常备提示：只要当前这段（天 / 周 / 月 / 年）
+     覆盖到今天，就把这个月「过了通常日、还没记」的固定支出全部列出来，
+     并标出已过几天。提醒只跟「这个月记没记」有关，不会因为那天没打开 App 消失。 */
+  var dueExpanded = false;
+  function renderDueStrip() {
+    var box = $('dueStrip');
+    dueList = [];
+    if (!box) return;
+    box.hidden = true;
+    box.innerHTML = '';
+    var b = rangeBounds(), now = new Date();
+    var today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    /* 只在「这一段里包含今天」时提醒：翻看旧月份不该被催账 */
+    if (today < b.from || today > b.to) return;
+    var ty = today.getFullYear(), tm = today.getMonth() + 1, td = today.getDate();
+    var mk = ty + '-' + (tm < 10 ? '0' + tm : tm), paid = {};
+    allRecords().forEach(function (r) {
+      if (r.type !== 'income' && String(r.date || '').slice(0, 7) === mk) {
+        paid[String(r.note || '').trim()] = 1;
+      }
+    });
+    dueList = fixedMonthly().filter(function (f) { return f.day <= td && !paid[f.note]; });
+    /* 排「欠得最久」的在前：散在月初的房租比月底才到的宽带更该先记 */
+    dueList.sort(function (x, y) { return x.day - y.day || y.amount - x.amount; });
+    if (!dueList.length) { dueExpanded = false; return; }
+    var LIMIT = 3;
+    var shown = dueExpanded ? dueList : dueList.slice(0, LIMIT), rest = dueList.length - shown.length;
+    box.innerHTML =
+      '<span class="du-lab">' +
+      '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 7v5l3 2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="12" r="8.2" stroke="currentColor" stroke-width="1.8"/></svg>' +
+      '每月固定</span>' +
+      '<span class="du-cnt">' + tm + ' 月还差 ' + dueList.length + ' 笔没记</span>' +
+      '<div class="du-rows">' + shown.map(function (f, i) {
+        var over = td - f.day;
+        return '<button type="button" class="du-row" data-due="' + i + '" title="按通常日子补记「' + esc(f.note) + '」">' +
+          '<b>' + esc(f.note) + '</b>' +
+          '<i>' + f.day + ' 号 · ' + fmtYuan(f.amount) + '</i>' +
+          '<em>' + (over > 0 ? '已过 ' + over + ' 天' : '就是今天') + '</em></button>';
+      }).join('') + '</div>' +
+      (rest > 0 ? '<button type="button" class="du-more" data-due-more="1">还有 ' + rest + ' 笔</button>' : '') +
+      (dueExpanded && dueList.length > LIMIT ? '<button type="button" class="du-more" data-due-less="1">收起</button>' : '');
+    box.hidden = false;
+  }
+
   /* 从「每月固定」提醒点进来的补记。补完不能把视图拽到那个历史日期 ——
      提醒只显示在「今天」，一拽走其余几条就跟着消失了，等于补一条丢一条。
      关弹窗（取消）时也要复位，否则下一次普通记账会误判成补记、不再定位新记录。 */
@@ -4411,31 +4458,6 @@
       : dayDiff === -1 ? '昨天' : dayDiff === 1 ? '明天'
       : dayDiff < 0 ? (-dayDiff) + ' 天前' : dayDiff + ' 天后';
 
-    /* 固定支出提醒：只在看「今天」时出现，且本月还没记过同名目、已经过了通常的日子。
-       最多列 3 条 —— 这是一句提醒，不是一张待办清单。 */
-    dueList = [];
-    if (isToday) {
-      var mk = key.slice(0, 7), paid = {};
-      allRecords().forEach(function (r) {
-        if (r.type !== 'income' && String(r.date || '').slice(0, 7) === mk) {
-          paid[String(r.note || '').trim()] = 1;
-        }
-      });
-      dueList = fixedMonthly().filter(function (f) { return f.day <= d.getDate() && !paid[f.note]; });
-    }
-    var dueHTML = dueList.length
-      ? '<div class="day-due">' +
-        '<span class="dd-lab">每月固定</span>' +
-        dueList.slice(0, 3).map(function (f, i) {
-          return '<button type="button" class="dd-row" data-due="' + i + '">' +
-            '<b>' + esc(f.note) + '</b>' +
-            '<i>通常 ' + f.day + ' 号 · ' + fmtYuan(f.amount) + '</i>' +
-            '<em>记一笔</em></button>';
-        }).join('') +
-        '<span class="dd-tip">这个月还没记，按你过去几个月的习惯它该出现了</span>' +
-        '</div>'
-      : '';
-
     box.innerHTML =
       '<aside class="day-side' + (isWeekend ? ' is-weekend' : '') + '">' +
       '<div class="ds-inner">' +
@@ -4471,7 +4493,6 @@
       '<div class="dlh-sum"><span>支出 <b class="c-expense">' + fmtYuan(de) + '</b></span>' +
       '<span>收入 <b class="c-income">' + fmtYuan(di) + '</b></span></div>' +
       '</div>' +
-      dueHTML +
       '<div class="day-cat-list">' + catRowsHTML + '</div>' +
       '</div>' +
       '<div class="day-ins-col">' +
@@ -4695,6 +4716,7 @@
     else if (scale === 'day') renderDayBoard(p, board);
     else renderYearBoard(p, board);
 
+    renderDueStrip();
     if ($('boardEmpty')) $('boardEmpty').hidden = board.length !== 0 || scale === 'day';
     /* 整段没有任何记录（不是被筛掉的）才给「空粒度提示」；
        同时把 boardEmpty 让出去，避免两条空态上下叠在一起 */
@@ -7007,7 +7029,13 @@
     });
     if (wrap) wrap.addEventListener('click', function (e) {
       if (e.target.closest && e.target.closest('#payReset')) {
+        /* v1.14.0：这个按钮只管「社保与个税」这张表。
+           以前直接 pay = payDefaults()，连 reimb 一起清成空数组 ——
+           点一下恢复默认，右边那本报销台账就整本没了。台账归报销卡管，
+           这里原样留下。 */
+        var keepReimb = (pay && Array.isArray(pay.reimb)) ? pay.reimb : [];
         pay = payDefaults();
+        pay.reimb = keepReimb;
         savePay();
         renderPay();
         if ($('payReimbDate') && !$('payReimbDate').value) $('payReimbDate').value = todayStr();
@@ -7632,6 +7660,10 @@
 
       var add = e.target.closest('[data-add]');
       if (add) { openModal(null, add.dataset.add, 'cell'); return; }
+
+      /* 常备提醒条上的「还有 N 笔 / 收起」 */
+      if (e.target.closest('[data-due-more]')) { dueExpanded = true; renderDueStrip(); return; }
+      if (e.target.closest('[data-due-less]')) { dueExpanded = false; renderDueStrip(); return; }
 
       /* 固定支出提醒上的「记一笔」：预填名目 / 金额 / 分类，
          日期用这条账「通常记的日号」，不是今天 —— 房租是 5 号交的，

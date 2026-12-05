@@ -21,7 +21,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='11' fill='%234a6cf7'/%3E%3Crect x='8' y='21' width='6' height='12' rx='2.5' fill='white' opacity='.55'/%3E%3Crect x='17' y='13' width='6' height='20' rx='2.5' fill='white' opacity='.8'/%3E%3Crect x='26' y='7' width='6' height='26' rx='2.5' fill='white'/%3E%3C/svg%3E" data-page-node-id="ljD9H3EvTZuStNxnHHhOfD">
 <title>轻账 · 收支看板</title>
 <link rel="stylesheet" href="assets/ui-select.css?v=1.0.90">
-<link rel="stylesheet" href="assets/styles.css?v=1.13.6" data-page-node-id="PDhu2Eq2DJOfjhIdpPBdYj">
+<link rel="stylesheet" href="assets/styles.css?v=1.14.0" data-page-node-id="PDhu2Eq2DJOfjhIdpPBdYj">
 </head>
 <body class="is-booting" data-page-node-id="tMyPJ5SSZhJcCq6bXrfJH7">
 <script>setTimeout(function(){document.body.classList.remove("is-booting")},3000)</script>
@@ -514,6 +514,7 @@
             </div>
           </div>
           <div class="cal-empty-hint" id="calEmptyHint" hidden></div>
+          <div class="due-strip" id="dueStrip" hidden></div>
           <div class="cal-grid" id="calGrid" data-page-node-id="UhdGixFv2e6aF16Pl9y1Ln"></div>
           <div class="cal-week" id="calWeekGrid" hidden data-page-node-id="MsDCbu0oLY9DY8nUXHBFag"></div>
           <div class="cal-day" id="calDayBoard" hidden data-page-node-id="d9hsWVRg3nH80if83nTzX4"></div>
@@ -789,61 +790,147 @@
   </div>
 </div>
 
-<!-- 新版本提示条：Service Worker 换版后出现，替代「自己去强制刷新」 -->
-<div class="update-bar" id="updateBar" hidden role="status" aria-live="polite">
-  <span class="ub-ico" aria-hidden="true">
-    <svg viewBox="0 0 24 24" fill="none"><path d="M20 11a8 8 0 1 0-2.3 6.6M20 5v6h-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-  </span>
-  <span class="ub-text">
-    <b>有新版本可用<i class="ub-ver" id="ubVer">v1.13.6</i></b>
-    <em>刷新即用，账目和设置都不会丢</em>
-  </span>
-  <button type="button" class="ub-btn" id="updateNow">立即刷新</button>
-  <button type="button" class="ub-close" id="updateLater" aria-label="稍后再说">
-    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-  </button>
+<!-- 新版本提示（v1.14.0）：默认不打扰 —— 能静默刷新就静默刷新。
+     只有在「记账弹窗开着 / 光标在输入框里」这种一刷就丢输入的时刻，
+     才把这张卡弹到屏幕正中：回车立即刷新，Esc / 点背景稍后再说。 -->
+<div class="update-veil" id="updateBar" hidden role="dialog" aria-modal="true" aria-labelledby="ubTitle">
+  <div class="update-card">
+    <span class="ub-ico" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none"><path d="M20 11a8 8 0 1 0-2.3 6.6M20 5v6h-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </span>
+    <span class="ub-text">
+      <b id="ubTitle">有新版本可用<i class="ub-ver" id="ubVer">v1.14.0</i></b>
+      <em>按 <kbd>Enter</kbd> 立即刷新，账目和设置都不会丢</em>
+    </span>
+    <button type="button" class="ub-btn" id="updateNow">立即刷新</button>
+    <button type="button" class="ub-close" id="updateLater" aria-label="稍后再说">
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+    </button>
+  </div>
 </div>
 
 <script src="assets/echarts.min.js?v=1.0.90" defer></script>
-<script src="assets/vault.js?v=1.13.6"></script>
-<script src="assets/boot.js?v=1.13.6"></script>
+<script src="assets/vault.js?v=1.14.0"></script>
+<script src="assets/boot.js?v=1.14.0"></script>
 <script src="assets/ui-select.js?v=1.0.90"></script>
-<script src="assets/app.js?v=1.13.6"></script>
+<script src="assets/app.js?v=1.14.0"></script>
 <script>window.addEventListener("load",function(){try{UISelect.init()}catch(e){}});</script>
-<script src="assets/sync.js?v=1.13.6"></script>
+<script src="assets/sync.js?v=1.14.0"></script>
 <script>
-/* 离线加速：静态资源走本地缓存，页面本身始终取最新（详见 sw.js 顶部说明）。
-   localhost 也算安全上下文，本地调试同样注册，省得两套行为。
+/* 离线加速 + 换版提示（v1.14.0 重写这一段）
+   静态资源走本地缓存，页面本身始终取最新（详见 sw.js 顶部说明）。
 
-   v1.0.90：这条提示之前一直不弹，根因不在这一段 —— 浏览器判断「有没有新版」
-   只看 sw.js 自己的字节有没有变。我一直只改 app.js 的 ?v=，sw.js 一个字符
-   都没动，于是 skipWaiting 从不触发、controllerchange 从不发生，提示自然
-   永远等不到。现在 sw.js 里加了 BUILD 戳，每次发版跟着改，这条才会真的出现。
-   这里顺手补两件事：
-     1) 页面在后台放了很久（没关也没刷）—— 回到前台主动问一次有没有新版；
-     2) 强制刷新过的标签页 controller 是空的，不能只拿 hadCtl 判「首次安装」，
-        页面活过 8 秒之后再被接管，同样算更新。 */
+   v1.14.0 起，换版按「能不打扰就不打扰」处理：
+     1) 检测到新版本时，如果此刻不在填表（没有弹窗、光标不在输入框里），
+        直接静默刷新。刷新前记下滚动位置，回来原样还原 —— 用户看到的
+        基本只是闪一下；
+     2) 正在填表（记账弹窗开着 / 光标停在输入框）就先等：每 2.5 秒探一次，
+        等手一离开就静默刷新，绝不抢输入；
+     3) 一直等不到安全窗口（连着填了一分钟以上）才把卡片弹到屏幕正中：
+        Enter 立即刷新，Esc / 点背景 / × 都是稍后再说。
+   以前那条底部胶囊要自己点，而且只有在 sw.js 的 BUILD 跟着版本号一起改时
+   才会出现；现在绝大多数情况根本不用点。 */
 (function () {
+  /* 静默刷新前存下的滚动位置，回来先还原，别让人「刷新一下跳回顶部」。
+     内容还在加载时页面高度不够，scrollTo 会被截断，所以补两次重试。 */
+  (function restoreScroll() {
+    var y = 0;
+    try { y = Number(sessionStorage.getItem('qz.scrollY')) || 0; sessionStorage.removeItem('qz.scrollY'); } catch (e) {}
+    if (!y) return;
+    var n = 0;
+    (function tick() {
+      window.scrollTo(0, y);
+      if (++n < 3) setTimeout(tick, n === 1 ? 240 : 700);
+    })();
+  })();
+
   var secure = location.protocol === 'https:' ||
     location.hostname === 'localhost' || location.hostname === '127.0.0.1';
   if (!('serviceWorker' in navigator) || !secure) return;
 
   window.addEventListener('load', function () {
-    var bar = document.getElementById('updateBar');
-    var t0 = Date.now(), lastCheck = Date.now(), snoozed = false, reg = null;
+    var veil = document.getElementById('updateBar');
+    var t0 = Date.now(), lastCheck = Date.now(), reg = null;
+    var snoozed = false, pending = false, autoTimer = 0, firstSeen = 0;
     /* 这次打开时页面是否已被某个 SW 接管；没有 = 首次安装，别弹 */
     var hadCtl = !!navigator.serviceWorker.controller;
 
     function isUpdateMoment() { return hadCtl || Date.now() - t0 > 8000; }
-    function showBar() {
-      if (!bar || snoozed || !bar.hidden) return;
-      bar.hidden = false;
-      requestAnimationFrame(function () { bar.classList.add('is-on'); });
+
+    /* 「此刻刷新会不会打断人」：记账 / 确认弹窗开着，或光标停在可输入的框里 */
+    function busy() {
+      if (document.querySelector('.modal-backdrop:not([hidden])')) return true;
+      var a = document.activeElement;
+      if (a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable)) return true;
+      return false;
     }
-    function hideBar() {
-      if (!bar) return;
-      bar.classList.remove('is-on');
-      setTimeout(function () { bar.hidden = true; }, 220);
+    /* 刚自动刷过一次就别再自动（防来回刷），这一轮交给卡片 */
+    function autoBlocked() {
+      var t = 0;
+      try { t = Number(sessionStorage.getItem('qz.autoAt')) || 0; } catch (e) {}
+      return Date.now() - t < 20000;
+    }
+    function reloadNow(silent) {
+      if (silent) {
+        try {
+          sessionStorage.setItem('qz.autoAt', String(Date.now()));
+          sessionStorage.setItem('qz.scrollY', String(window.scrollY || 0));
+        } catch (e) {}
+      }
+      var done = false;
+      function go() { if (done) return; done = true; location.reload(); }
+      if (reg && reg.waiting) {
+        /* 等新 SW 真的接管再刷，避免刷完还挂在旧 SW 上再来一次提示 */
+        navigator.serviceWorker.addEventListener('controllerchange', go);
+        try { reg.waiting.postMessage({ type: 'SKIP_WAITING' }); } catch (e) {}
+        setTimeout(go, 600);
+      } else {
+        go();
+      }
+    }
+    function showCard() {
+      if (!veil || snoozed || !veil.hidden) return;
+      /* 走到这一步说明已经决定打断：先把输入框的焦点收掉。
+         否则卡片盖在上面、回车还是送进表单，一下子同时「保存」和「刷新」。 */
+      var a = document.activeElement;
+      if (a && a !== document.body && a.blur) { try { a.blur(); } catch (e) {} }
+      veil.hidden = false;
+      requestAnimationFrame(function () { veil.classList.add('is-on'); });
+      var btn = document.getElementById('updateNow');
+      if (btn) { try { btn.focus({ preventScroll: true }); } catch (e) { btn.focus(); } }
+    }
+    function hideCard() {
+      if (!veil) return;
+      veil.classList.remove('is-on');
+      setTimeout(function () { veil.hidden = true; }, 200);
+    }
+    /* 有新版了：先试静默；静默不了就等，一分钟还等不到才弹卡 */
+    function settle() {
+      if (!pending || snoozed || autoTimer) return;
+      /* 刚自动刷过：只等，不弹卡也不催 —— 这是防来回刷的静默期 */
+      if (autoBlocked()) {
+        autoTimer = setTimeout(function () { autoTimer = 0; settle(); }, 2500);
+        return;
+      }
+      if (busy()) {
+        /* 正在填表：不打断，隔一会儿再看；连续一分钟都腾不出手才弹卡 */
+        if (!firstSeen) firstSeen = Date.now();
+        if (Date.now() - firstSeen > 60000) { showCard(); return; }
+        autoTimer = setTimeout(function () { autoTimer = 0; settle(); }, 2500);
+        return;
+      }
+      autoTimer = setTimeout(function () {
+        autoTimer = 0;
+        if (!pending || snoozed) return;
+        if (busy()) { settle(); return; }
+        reloadNow(true);
+      }, 700);
+    }
+    function found() {
+      if (pending || !isUpdateMoment() || autoBlocked()) return;
+      pending = true;
+      firstSeen = 0;
+      settle();
     }
     function checkUpdate() {
       if (!reg) return;
@@ -855,35 +942,52 @@
     navigator.serviceWorker.register('sw.js', { scope: './' }).then(function (r) {
       reg = r;
       /* 上次没刷新的旧页面：新 SW 已经在排队 */
-      if (reg.waiting && hadCtl) showBar();
-      /* 跳过等待后 controllerchange 也会触发，这里只是兜底（Safari 时序略有不同） */
+      if (reg.waiting && hadCtl) found();
       reg.addEventListener('updatefound', function () {
         var nw = reg.installing;
         if (!nw) return;
         nw.addEventListener('statechange', function () {
-          if (nw.state === 'installed' && isUpdateMoment()) showBar();
+          if (nw.state === 'installed') found();
         });
       });
-      document.getElementById('updateNow').addEventListener('click', function () {
-        if (reg.waiting) { try { reg.waiting.postMessage({ type: 'SKIP_WAITING' }); } catch (e) {} }
-        location.reload();
-      });
+      document.getElementById('updateNow').addEventListener('click', function () { reloadNow(false); });
     }).catch(function () {});
 
     document.getElementById('updateLater').addEventListener('click', function () {
       snoozed = true;
-      hideBar();
+      hideCard();
+    });
+    /* 点背景 = 稍后再说（和 App 里其它弹层一致） */
+    if (veil) veil.addEventListener('click', function (e) {
+      if (e.target !== veil) return;
+      snoozed = true;
+      hideCard();
+    });
+    /* 回车刷新 / Esc 稍后。光标在输入框里时，回车归输入框，不抢。 */
+    document.addEventListener('keydown', function (e) {
+      if (!veil || veil.hidden) return;
+      var a = document.activeElement;
+      var typing = a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable);
+      if (e.key === 'Enter') {
+        /* 主按钮已聚焦时让它自己触发 click，别重复刷两次 */
+        if (typing || e.target === document.getElementById('updateNow')) return;
+        e.preventDefault();
+        reloadNow(false);
+      } else if (e.key === 'Escape') {
+        snoozed = true;
+        hideCard();
+      }
     });
 
-    /* 新 SW 接管当前页面：页面里跑的仍是旧 JS，提示刷新一次 */
-    navigator.serviceWorker.addEventListener('controllerchange', function () {
-      if (isUpdateMoment()) showBar();
-    });
+    /* 新 SW 接管当前页面：页面里跑的仍是旧 JS，同样是「有新版」 */
+    navigator.serviceWorker.addEventListener('controllerchange', function () { found(); });
 
     /* 回到前台才检查：不影响首屏，也不会在后台偷偷跑网络 */
-    window.addEventListener('focus', checkUpdate);
+    window.addEventListener('focus', function () { checkUpdate(); settle(); });
     document.addEventListener('visibilitychange', function () {
-      if (!document.hidden) checkUpdate();
+      if (document.hidden) return;
+      checkUpdate();
+      settle();
     });
   });
 })();
