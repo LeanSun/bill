@@ -598,7 +598,7 @@ html[data-theme="dark"] .ico-moon { display: block; }
 .sub-seg .ct-sub b { flex: 0 0 auto; }
 @media (max-width: 860px) {
   .sub-seg button { font-size: var(--fs-2xs); }
-  .sub-seg .ct-sub b { padding: 0 2px; margin-left: 2px; }
+  .fx-sub-slot .sub-seg .ct-sub b { padding: 0 2px; margin-left: 4px; }
 }
 
 
@@ -2226,7 +2226,7 @@ html[data-theme="dark"] .wk-col.is-weekend .wk-head {
 /* 子类筛选行：按钮收窄，右侧让位给当前区间的金额统计 */
 .fx-sub-slot .sub-seg { flex: 1 1 auto; min-width: 0; }
 .fx-sub-slot .sub-seg .ct-sub { padding-left: 1px; padding-right: 1px; }
-.cat-seg .ct-sub b, .sub-seg .ct-sub b { padding: 0 3px; margin-left: 2px; font-size: var(--fs-3xs); }
+.cat-seg .ct-sub b, .sub-seg .ct-sub b { padding: 0 3px; margin-left: 6px; font-size: var(--fs-3xs); }
 /* 金额统计固定贴在筛选行最右侧：不论有没有子类按钮，都靠右站 */
 .fx-sub-slot { justify-content: space-between; }
 .sub-sum {
