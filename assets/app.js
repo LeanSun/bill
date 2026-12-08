@@ -10,7 +10,7 @@
 
   /* 资源版本：本地静态页每次发布都得换 URL，否则浏览器会拿 max-age=600
      的旧副本 —— 改了样式/脚本却在页面上看不见，多半就是这一层。 */
-  var ASSET_V = '1.15.5';
+  var ASSET_V = '1.15.6';
 
   /* ---------------- 常量 ----------------
      SEED / 年份不再是脚本加载时就算好的常量：私人数据要等门禁脚本
@@ -2220,10 +2220,12 @@
     });
   }
 
-  /* 支出构成 · 月度 / 年度列表（v1.15.5）：行是分类，列是月份或年份的交叉表。
+  /* 支出构成 · 月度 / 年度热力矩阵（v1.15.6）：行是分类，列是月份或年份。
      月度档读「这一年每个月花了多少」；年份切到「全部」时列换成有记录的年份，
      读「这几年各分类怎么变」—— 两种读法共用同一张表，只是列的口径不同。
-     格子三行 —— 完整金额、按全表最大单格定长的分类色条、占当列的比例。
+     每格是一个色块，深浅 = 该格 ÷ 本分类最贵那个月，最贵那月铺实色 + 白点。
+     之所以是单一色相（支出绿）而不是分类色：热力图的深浅是唯一编码维度，
+     五种色相一铺满整表就发花，层次反而读不出来；分类靠左边圆点和名字认。
      金额一律写全（¥12,345），不做 1.5k / 1.4万 缩写。 */
   function renderDonutMonths(p, el) {
     var byYear = state.donutYear === 'all';
@@ -2273,26 +2275,38 @@
     var fullLabels = cols.map(function (m) {
       return byYear ? m + ' 年' : state.donutYear + ' 年 ' + Number(m.slice(5)) + ' 月';
     });
-    /* v1.15.5：条长改用「该格占这一列的比例」—— 和下面那行百分比数字是同一把尺，
-       看到 78% 就是 78% 的长度，条与数字对得上；跨列「哪个月花得多」交给表头的迷你柱。 */
-    /* 没花钱的格子留一个点，不写 0 —— 一眼能扫出断档 */
-    function cell(v, pct, color) {
-      if (!v) return '<span class="dm-dash">·</span>';
-      var w = Math.max(3, Math.min(100, Math.round(pct)));
-      return '<b>' + fmtNum(v) + '</b>' +
-        '<span class="dm-bar"><i style="width:' + w + '%;--bc:' + (color || 'var(--primary)') + '"></i></span>' +
-        '<em>' + pctText(pct) + '</em>';
+    /* v1.15.6：改成热力矩阵。每格一个色块，深浅 = 该格 ÷ 本分类最贵那一个月；
+       最贵那月铺满分类实色、数字转白、左上角一颗白点 —— 一行里最深的那个块
+       就是「单项消费最高的月」，不用读数字也能定位。色条与百分比一并撤掉：
+       一张表只讲一件事，谁在哪个月最烫。数字仍写全，tooltip 里补占比。 */
+    var rowMax = {}, rowFlat = {};
+    cats.forEach(function (c) {
+      var vs = cols.map(function (m) { return inRange[m][c] || 0; }).filter(function (v) { return v > 0; });
+      var hi = Math.max.apply(null, vs.concat([0]));
+      var lo = Math.min.apply(null, vs.concat([hi]));
+      rowMax[c] = hi;
+      /* 整行一样多（房租这类固定支出）时没有「最贵的月」，别让满行都实色 */
+      rowFlat[c] = vs.length > 1 && hi === lo;
+    });
+    function heatTd(v, c, k) {
+      if (!v) return '<td class="dm-cell"><span class="dm-dash">·</span></td>';
+      var r = rowMax[c] ? v / rowMax[c] : 0;
+      var peak = !rowFlat[c] && v === rowMax[c];
+      /* 指数压一下：多数分类全年起伏不大，线性映射会让整行糊成一片同深 */
+      var mix = peak ? 100 : Math.round(8 + 84 * Math.pow(r, .75));
+      /* 78% 以上的绿块已经很深，深色字对比只剩 2:1，统一换成热力块上的浅色字 */
+      return '<td class="dm-cell"><div class="dm-heat' + (peak ? ' is-peak' : '') + (mix >= 78 ? ' is-deep' : '') +
+        '" style="--cc:' + colors[idx[c]] + ';--mix:' + mix + '"' +
+        ' title="' + fullLabels[k] + ' · ' + c + ' ¥' + fmtNum(v) +
+        ' · 占当月 ' + pctText(colTotals[k] ? v / colTotals[k] * 100 : 0) + '">' +
+        '<b>' + fmtNum(v) + '</b></div></td>';
     }
-    /* 合计格：条长按「占全表总额」算，和整表总计（100%）用同一把尺，
-       否则合计列会被最大单格的尺度撑成一片满格，读不出谁轻谁重 */
-    function cellSum(v, pct, color) {
-      var w = grand ? Math.max(4, Math.round(v / grand * 100)) : 0;
-      return '<b>' + fmtNum(v) + '</b>' +
-        '<span class="dm-bar is-sum"><i style="width:' + w + '%;--bc:' + (color || 'var(--primary)') + '"></i></span>' +
-        '<em>' + pctText(pct) + '</em>';
+    /* 合计列 / 合计行不进热力尺（它们不是「某个月」），只给淡底和数字 */
+    function sumTd(v, pct) {
+      return '<td class="dm-total" title="占全表 ' + pctText(pct) + '"><b>' + fmtNum(v) + '</b></td>';
     }
     /* 表头第二行：按每列合计定高的一组迷你柱，与下面每一列严格对齐 ——
-       不读数字也能一眼看出哪几列花得多 */
+       热力块看「某个分类哪个月最烫」，这排柱看「哪个月整体最贵」 */
     var maxCol = Math.max.apply(null, colTotals.concat([1]));
     var h = '<div class="dm-wrap"><table class="dm-table' + (byYear ? ' is-years' : '') +
       '"><colgroup><col class="dm-col-cat">' +
@@ -2314,25 +2328,21 @@
     cats.forEach(function (c) {
       h += '<tr data-cat="' + esc(c) + '"><th class="dm-cat"><span class="dm-dot" style="--dot:' +
         colors[idx[c]] + '"></span>' + esc(c) + '</th>';
-      cols.forEach(function (m, k) {
-        var v = inRange[m][c] || 0;
-        h += '<td>' + cell(v, colTotals[k] ? v / colTotals[k] * 100 : 0, colors[idx[c]]) + '</td>';
-      });
-      h += '<td class="dm-total">' +
-        cellSum(catTotals[c], grand ? catTotals[c] / grand * 100 : 0, colors[idx[c]]) + '</td></tr>';
+      cols.forEach(function (m, k) { h += heatTd(inRange[m][c] || 0, c, k); });
+      h += sumTd(catTotals[c], grand ? catTotals[c] / grand * 100 : 0) + '</tr>';
     });
     h += '</tbody><tfoot><tr><th class="dm-cat">合计</th>';
     cols.forEach(function (m, k) {
-      h += '<td class="dm-total">' + cellSum(colTotals[k], grand ? colTotals[k] / grand * 100 : 0, 'var(--expense)') + '</td>';
+      h += sumTd(colTotals[k], grand ? colTotals[k] / grand * 100 : 0);
     });
-    h += '<td class="dm-total">' + cellSum(grand, 100, 'var(--expense)') + '</td></tr></tfoot></table></div>';
+    h += sumTd(grand, 100) + '</tr></tfoot></table></div>';
     el.innerHTML = h;
 
     var sub = $('donutSub');
     function defaultSub() {
       if (sub) sub.textContent = byYear
-        ? '一行一个分类 · 一列一年 · 金额单位元 · 条长＝占当年比例'
-        : '一行一个分类 · 一列一个月 · 金额单位元 · 条长＝占当月比例';
+        ? '一行一个分类 · 一列一年 · 金额单位元 · 底色越深＝当年花得越多'
+        : '一行一个分类 · 一列一个月 · 金额单位元 · 最深那格＝这个分类最贵的月';
     }
     function clearOn() {
       Array.prototype.forEach.call(el.querySelectorAll('.is-on'), function (n) { n.classList.remove('is-on'); });
@@ -2342,9 +2352,15 @@
         var c = row.getAttribute('data-cat');
         clearOn();
         row.classList.add('is-on');
+        /* 行内最贵那一列 —— 和实色块同一个判定，文案和视觉必须指同一格 */
+        var pk = 0;
+        cols.forEach(function (m, k) {
+          if ((inRange[m][c] || 0) > (inRange[cols[pk]][c] || 0)) pk = k;
+        });
+        var pkv = inRange[cols[pk]][c] || 0;
         if (sub) sub.textContent = byYear
-          ? c + ' · 全期 ¥' + fmtNum(catTotals[c]) + ' · 年均 ¥' + fmtNum(catTotals[c] / Math.max(1, cols.length))
-          : c + ' · 全年 ¥' + fmtNum(catTotals[c]) + ' · 月均 ¥' + fmtNum(catTotals[c] / 12);
+          ? c + ' · 全期 ¥' + fmtNum(catTotals[c]) + ' · 最贵 ' + labels[pk] + ' ¥' + fmtNum(pkv)
+          : c + ' · 全年 ¥' + fmtNum(catTotals[c]) + ' · 最贵 ' + labels[pk] + ' ¥' + fmtNum(pkv);
       });
     });
     Array.prototype.forEach.call(el.querySelectorAll('th.dm-m, th.dm-sp'), function (th) {

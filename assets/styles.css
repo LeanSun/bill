@@ -33,6 +33,7 @@
 @property --today-ink { syntax: "<color>"; inherits: true; initial-value: #e0992a; }
 @property --today-solid { syntax: "<color>"; inherits: true; initial-value: #e8a83c; }
 @property --today-on { syntax: "<color>"; inherits: true; initial-value: #3b2605; }
+@property --on-heat { syntax: "<color>"; inherits: true; initial-value: #ffffff; }
 @property --cat-food { syntax: "<color>"; inherits: true; initial-value: #f0af24; }
 @property --cat-daily { syntax: "<color>"; inherits: true; initial-value: #7f77dd; }
 @property --cat-travel { syntax: "<color>"; inherits: true; initial-value: #378add; }
@@ -77,6 +78,8 @@
   --today-ink: #e0992a;
   --today-solid: #e8a83c;
   --today-on: #3b2605;
+  /* 热力块最深那格（实色 --expense）上的字色：浅色主题的绿够深，白字站得住 */
+  --on-heat: #ffffff;
   /* 分类色板：这套值就是「恢复默认」回到的颜色，改这里等于改出厂配色。
      深浅两套同值 —— 配色自定义写的是同一个 :root 变量，两套主题本来就同色
 
@@ -155,6 +158,8 @@ html[data-theme="dark"] {
   --today-ink: #f0b356;
   --today-solid: #e0a33c;
   --today-on: #2c1c02;
+  /* 暗色主题的 --expense 是亮绿（#2ec98f），白字只有 1.9:1，必须换深墨 */
+  --on-heat: #052018;
   /* 深色底沿用同一套分类色：自定义配色本来就两端共用一份值 */
   --cat-food: #f0af24;
   --cat-daily: #afa9ec;
@@ -1610,9 +1615,15 @@ body.is-ov-dragging { user-select: none; cursor: grabbing; }
   .ov-grid > .ov-panel { width: 100%; }
   .ov-grid > .chart-card > .chart { flex: 0 0 auto; height: 270px !important; }
   /* 月度交叉表在窄屏要一次装下 7 行（行高固定 64），270px 只露得出一半 */
-  .ov-grid > .chart-card > .chart.chart-donut.is-months { height: 560px !important; }
+  .ov-grid > .chart-card > .chart.chart-donut.is-months { height: 400px !important; }
   /* 年份档只有 3～5 列，桌面按 100% 铺开；窄屏必须给下限，否则数字会被挤到重叠 */
   .chart-donut .dm-table.is-years { min-width: 560px; }
+  /* 390px 屏幕上 620px 只够每列 36px —— 16px 的「1,200」要 48px，会溢出去压到固定
+     的分类列上。给足 840px，格内字号和留白各收一档，宁可滑两屏也不要裁字。 */
+  .chart-donut .dm-table { min-width: 840px; }
+  .chart-donut col.dm-col-sum { width: 78px; }
+  .chart-donut .dm-heat { height: 42px; padding: 0 7px; }
+  .chart-donut .dm-heat b { font-size: var(--fs-md); }
   .ov-grid > .chart-card > .chart.chart-calendar { height: 300px !important; }
 }
 
@@ -4049,13 +4060,14 @@ html[data-theme="dark"] .card:hover { border-color: color-mix(in srgb, var(--pri
   .donut-head > .donut-mode.seg button { padding-left: 7px; padding-right: 7px; font-size: var(--fs-2xs); }
 }
 
-/* ---- 支出构成 · 月度 / 年度列表（v1.15.5） ---------------------------
+/* ---- 支出构成 · 月度 / 年度热力矩阵（v1.15.6） -----------------------
    行是分类，列是月份；年份选「全部」时列换成有记录的年份。两种读法共用一套样式。
    · 表头一行列名 + 一行迷你柱（按每列合计定高），与下面每列严格对齐；
-   · 每格三行 —— 完整金额（16px，带千位分隔符）、一条分类色条、该格占当列的比例；
-     条长与下面那个百分比是同一把尺，看到 78% 就是 78% 的长度；
-   · 合计列 / 合计行另用一把尺（占全表总额），条更淡，不跟数据格抢眼。
-   行高固定 64px，表格在卡片里垂直居中 —— 以前靠 height:100% 拉伸，
+   · 每格一个色块 —— 完整金额（16px，带千位分隔符）压在底色上，
+     底色深浅 = 该格 ÷ 本分类最贵那个月，最贵那月铺实色 + 左上角一颗点；
+   · 单一色相（支出绿）而不是分类色：深浅是唯一编码维度，多彩色相会互相干扰；
+   · 合计列 / 合计行不进热力尺（它们不是「某个月」），只给淡底和数字。
+   行高固定 54px，表格在卡片里垂直居中 —— 以前靠 height:100% 拉伸，
    卡片一高就把表头两行也撑成一大块。 */
 .chart-donut .dm-wrap {
   width: 100%; height: 100%; min-height: 0;
@@ -4078,7 +4090,7 @@ html[data-theme="dark"] .card:hover { border-color: color-mix(in srgb, var(--pri
   width: 100%; min-width: 0; table-layout: fixed;
 }
 .dm-table.is-years td, .dm-table.is-years thead th { text-align: center; }
-.dm-table.is-years td .dm-bar { width: 64%; margin-inline: auto; }
+.dm-table.is-years .dm-heat { justify-content: center; max-width: 260px; margin-inline: auto; }
 .dm-table.is-years .dm-cat, .dm-table.is-years .dm-corner { text-align: left; }
 /* 合计列比数据列略宽：十二个月累加出来的数字更长，不能和数据格一样窄 */
 .dm-table col.dm-col-cat { width: 88px; }
@@ -4088,7 +4100,7 @@ html[data-theme="dark"] .card:hover { border-color: color-mix(in srgb, var(--pri
   border-bottom: 1px solid var(--border);
 }
 /* 行高固定：以前靠 table height:100% 拉伸，卡片一高就把表头两行也拉成一大块 */
-.dm-table tbody td, .dm-table tfoot td { height: 64px; }
+.dm-table tbody td, .dm-table tfoot td { height: 54px; }
 .dm-table .dm-corner {
   width: 88px; position: sticky; left: 0; z-index: 5;
   background: var(--surface); text-align: left;
@@ -4115,8 +4127,8 @@ html[data-theme="dark"] .card:hover { border-color: color-mix(in srgb, var(--pri
 .dm-table thead tr.dm-barhead th span {
   display: block; width: 64%; max-width: 46px; margin: 0 auto;
   border-radius: 3px 3px 1px 1px;
-  background: linear-gradient(180deg, var(--expense),
-    color-mix(in srgb, var(--expense) 26%, transparent));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--expense) 86%, transparent),
+    color-mix(in srgb, var(--expense) 20%, transparent));
   transition: filter .2s var(--ease-soft);
 }
 .dm-table thead tr.dm-barhead th:hover span { filter: saturate(1.18) brightness(1.06); }
@@ -4136,19 +4148,28 @@ html[data-theme="dark"] .card:hover { border-color: color-mix(in srgb, var(--pri
   display: block; font-size: var(--fs-lg); font-weight: 700;
   line-height: 1.15; letter-spacing: -.01em; color: var(--text);
 }
-.dm-table td .dm-bar {
-  display: block; height: 8px; margin: 6px 0 5px;
-  border-radius: 99px; background: color-mix(in srgb, var(--text-2) 13%, transparent); overflow: hidden;
+/* v1.15.6 热力块：一格一个圆角色块，深浅 = 该格 ÷ 本分类最贵那月（JS 算好塞进 --mix，
+   10～62），最贵那月给 100% 铺满 —— 一行里最深的块就是「单项消费最高的月」。
+   颜色跟分类走，所以同一行内深浅可比；要不要跨行比，交给表头那排迷你柱。 */
+.dm-table td.dm-cell { padding: 3px 3px; }
+.dm-heat {
+  position: relative;
+  display: flex; align-items: center; justify-content: flex-end;
+  height: 46px; padding: 0 9px; border-radius: 6px;
+  /* 单一色相：热力图的深浅是唯一编码维度，五个分类色相一铺满整表就发花。
+     分类靠左边那个圆点和名字认，格子只负责「有多烫」。 */
+  background: color-mix(in srgb, var(--expense) calc(var(--mix, 20) * 1%), var(--surface));
+  transition: filter .16s var(--ease-soft);
 }
-.dm-table td .dm-bar i {
-  display: block; height: 100%; border-radius: 99px;
-  background: var(--bc, var(--primary));
-  filter: saturate(1.06) brightness(.96);
+.dm-heat.is-deep b { color: var(--on-heat); }
+.dm-heat.is-peak { background: var(--expense); }
+.dm-heat.is-peak b { color: var(--on-heat); }
+/* 最贵那一格左上角一颗点：色块已经够深，加点标记就不用靠「比深浅」去找 */
+.dm-heat.is-peak::after {
+  content: ''; position: absolute; left: 6px; top: 6px;
+  width: 5px; height: 5px; border-radius: 50%; background: var(--on-heat); opacity: .8;
 }
-.dm-table td em {
-  display: block; font-style: normal; font-size: var(--fs-xs);
-  line-height: 1.1; color: var(--muted);
-}
+.dm-table tbody tr:hover .dm-heat { filter: saturate(1.12) brightness(1.04); }
 .dm-dash { display: block; text-align: center; color: var(--muted); opacity: .7; font-size: var(--fs-sm); }
 .dm-table .dm-total { background: var(--surface-2); font-weight: 700; }
 .dm-table tbody .dm-total, .dm-table tfoot .dm-total:last-child {
@@ -4158,16 +4179,19 @@ html[data-theme="dark"] .card:hover { border-color: color-mix(in srgb, var(--pri
 /* 底部合计行压在数据列的位置上（列宽比合计列窄），字号收一档才放得下十二个月累加 */
 .dm-table tfoot td.dm-total b { font-size: var(--fs-md); }
 .dm-table tfoot td.dm-total:last-child b { font-size: var(--fs-lg); }
-.dm-bar.is-sum i { opacity: .62; box-shadow: none; }
 .dm-table tfoot th, .dm-table tfoot td {
   background: var(--surface-2); border-top: 1px solid var(--border-strong);
   border-bottom: 0; font-weight: 700; color: var(--text-2);
 }
 .dm-table tfoot .dm-cat { text-align: left; cursor: default; font-size: var(--fs-2xs); }
-/* 选中的行 / 列：淡主色底，不用重边框 */
+/* 选中的行 / 列：淡主色底垫在色块外面（td padding 那 3px 就是光晕），
+   色块自己加一圈主色描边 —— 实色峰值块上不能再把字改成主色，会看不清 */
 .dm-table tr.is-on .dm-cat, .dm-table tr.is-on td { background: var(--primary-soft); }
 .dm-table thead th.is-on, .dm-table td.is-on { background: var(--primary-soft); }
-.dm-table tr.is-on td b, .dm-table td.is-on b { color: var(--primary); }
+.dm-table tr.is-on .dm-cat { color: var(--primary); }
+.dm-table tr.is-on .dm-heat, .dm-table td.is-on .dm-heat {
+  outline: 1.5px solid var(--primary); outline-offset: -1.5px;
+}
 
 /* ==================================================================
    v1.15.0 · 支出构成的月份条 + 体重的「明细 / 月度」
