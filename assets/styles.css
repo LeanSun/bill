@@ -3910,7 +3910,7 @@ html[data-theme="dark"] .cal-cell.is-today { animation-name: todayCellBreathCalD
 .de-stats i { font-size: var(--fs-2xs); font-style: normal; color: var(--muted); margin-top: 2px; }
 .day-empty .de-hint { font-size: var(--fs-xs); }
 /* 支出构成：金额/占比滑块缩窄，和年份控件宽度更协调 */
-.donut-mode.seg { min-width: 0; width: 132px; flex: 0 0 auto; }
+.donut-mode.seg { min-width: 0; width: 176px; flex: 0 0 auto; }
 .donut-mode.seg button { font-size: var(--fs-xs); }
 .donut-controls { flex-wrap: wrap; justify-content: flex-start; }
 /* 4 栏卡头太窄放不下标题+两组控件：让控件组整行下沉 */
@@ -4049,35 +4049,8 @@ html[data-theme="dark"] .card:hover { border-color: color-mix(in srgb, var(--pri
    v1.15.0 · 支出构成的月份条 + 体重的「明细 / 月度」
    ----------------------------------------------------------------
    两件事都是同一句话：这几张卡原来只到「年」，再往下就没有了。
-   支出构成补一排月份，体重补一种按月平均的读法。
+   支出构成补一档 12 个月并排对比，体重补一种按月平均的读法。
    ================================================================== */
-
-/* ---- 支出构成的月份条 ------------------------------------------------
-   选了某一年之后，年份条下面多一排月份（全年 + 有支出的月份）。
-   它不是滑块 seg，而是自带选中底的小胶囊：13 颗（全年 + 12 个月）在
-   窄卡里必定要横滑或溢出，滑块一旦滑出可视区位置就对不上了 ——
-   改成「谁选中谁自己带一块底」，滑到哪儿都不会错位。 */
-.donut-head > .donut-months {
-  grid-column: 1 / -1; grid-row: 3; justify-self: end;
-  display: flex; align-items: center; gap: 2px;
-  flex-wrap: nowrap; justify-content: flex-start;
-  margin: 0; min-width: 0; max-width: 100%; padding: 3px;
-  overflow-x: auto; overflow-y: hidden;
-  scrollbar-width: none; -ms-overflow-style: none;
-}
-.donut-head > .donut-months::-webkit-scrollbar { display: none; }
-.donut-months button {
-  flex: 0 0 auto; padding: 4px 6px; border: 0; border-radius: var(--radius-xs);
-  background: transparent; color: var(--text-2);
-  font-size: var(--fs-2xs); font-weight: 700; line-height: 1.4; white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-  transition: background-color .18s, color .18s, box-shadow .18s;
-}
-.donut-months button:hover { color: var(--text); }
-.donut-months button.is-active {
-  background: var(--surface); color: var(--text);
-  box-shadow: var(--shadow-sm), 0 1px 4px rgba(24, 39, 75, .08);
-}
 
 /* ---- 体重：表头两行栅格 ----------------------------------------------
    与支出构成、月度趋势同款：标题与年份同行，副标题与「明细 / 月度」同行。
@@ -4114,10 +4087,6 @@ html[data-theme="dark"] .card:hover { border-color: color-mix(in srgb, var(--pri
 .weight-mode.seg button.is-active { color: var(--text); }
 
 @media (max-width: 1240px) {
-  /* 与支出构成同款：窄卡里退回换行排布，月份条自己占一行 */
-  .chart-card:has(.donut-head) .card-head.donut-head > .donut-months {
-    flex: 1 1 100%; order: 5; margin-left: 0; justify-self: stretch;
-  }
   .weight-head > .weight-years.seg button { padding-left: 6px; padding-right: 6px; font-size: var(--fs-2xs); }
 }
 @media (max-width: 620px) {
@@ -4129,7 +4098,6 @@ html[data-theme="dark"] .card:hover { border-color: color-mix(in srgb, var(--pri
     grid-column: 1 / -1; grid-row: 3;
     justify-self: stretch; justify-content: flex-start;
   }
-  .donut-head > .donut-months { grid-row: 4; }
 }
 
 /* ==================================================================
