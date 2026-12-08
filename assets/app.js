@@ -10,7 +10,7 @@
 
   /* 资源版本：本地静态页每次发布都得换 URL，否则浏览器会拿 max-age=600
      的旧副本 —— 改了样式/脚本却在页面上看不见，多半就是这一层。 */
-  var ASSET_V = '1.15.4';
+  var ASSET_V = '1.15.5';
 
   /* ---------------- 常量 ----------------
      SEED / 年份不再是脚本加载时就算好的常量：私人数据要等门禁脚本
@@ -207,8 +207,10 @@
        这里留 id + 一个到期时间戳，条目渲染时据此打上 is-new。 */
     newId: '',
     newUntil: 0,
-    donutYear: 'all',
-    donutMode: 'amount',   /* 支出构成：金额 / 占比 */
+    /* v1.15.5：支出构成默认落到「本年月度对比」—— 年份选「全部」时才切成年度对比。
+       这里先写当前年；账本里若还没有这一年的记录，fillDonutYears() 回落到最新有数据的那年。 */
+    donutYear: new Date().getFullYear(),
+    donutMode: 'month',    /* 支出构成：金额 / 占比 / 月度 / 趋势 */
     weightYear: 'all',
     weightMode: 'daily',   /* v1.15.0：体重 明细 / 月度 */
     store: { added: [], edited: {}, deleted: [], weights: {}, weightCleared: [] },
@@ -246,6 +248,20 @@
     return '¥' + (Number(n) || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
   function fmtBig(n) { return '¥' + Math.round(Number(n) || 0).toLocaleString('zh-CN'); }
+  /* v1.15.5：「完整金额」。月度交叉表里不再出现 1.5k / 1.4万 这种缩写 ——
+     用户要的是能一眼读出确切数。整数不带小数，有角分才补两位，一律带千位分隔符。 */
+  function fmtMoney(n) {
+    var v = Number(n) || 0;
+    var dec = Math.abs(v % 1) > 0.005 ? 2 : 0;
+    return '¥' + v.toLocaleString('zh-CN', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+  }
+  /* 交叉表格子里的数字：不带 ¥（13 列都带符号既重复又占宽，单位写在副标题），
+     但仍要完整、带千位分隔符、有角分才补两位。 */
+  function fmtNum(n) {
+    var v = Number(n) || 0;
+    var dec = Math.abs(v % 1) > 0.005 ? 2 : 0;
+    return v.toLocaleString('zh-CN', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+  }
   /* 动画中途的金额格式：必须和终态一样带千位分隔符。
      坑：之前中途用 v.toFixed(2)，它只管小数位不管分组，滚的时候是 ¥1234.56，
      一停下来恢复原文才变成 ¥1,234.56 —— 用户看到的就是「位数分隔符最后才冒出来」。
@@ -2144,6 +2160,10 @@
     var years = [];
     allRecords().forEach(function (r) { var y = Number(r.year); if (y && years.indexOf(y) < 0) years.push(y); });
     years.sort(function (a, b) { return b - a; });
+    /* v1.15.5：默认年是「当前年」，账本里还没这年的记录时回落到最新一年 */
+    if (state.donutYear !== 'all' && years.indexOf(Number(state.donutYear)) < 0) {
+      state.donutYear = years.length ? years[0] : 'all';
+    }
     var sig = state.donutYear + '|' + years.join(',');
     if (box.dataset.sig === sig) return;
     box.dataset.sig = sig;
@@ -2200,122 +2220,119 @@
     });
   }
 
-  /* 支出构成 · 月度列表（v1.15.4）：行是分类、列是月份的一张交叉表。
-     用户要的是「列表」不是图：顺着一行看某个分类 12 个月怎么花，
-     顺着一列看某个月几个分类各花多少、各占多少。
-     格子两行 —— 上金额（1.2k），下这个分类占当月的百分比（32%）。
-     选了年份画该年 1～12 月，「全部」画最近 12 个月。 */
+  /* 支出构成 · 月度 / 年度列表（v1.15.5）：行是分类，列是月份或年份的交叉表。
+     月度档读「这一年每个月花了多少」；年份切到「全部」时列换成有记录的年份，
+     读「这几年各分类怎么变」—— 两种读法共用同一张表，只是列的口径不同。
+     格子三行 —— 完整金额、按全表最大单格定长的分类色条、占当列的比例。
+     金额一律写全（¥12,345），不做 1.5k / 1.4万 缩写。 */
   function renderDonutMonths(p, el) {
-    var recs = scopeRecords().filter(function (r) {
-      return r.type === 'expense' &&
-        (state.donutYear === 'all' || String(r.year) === String(state.donutYear));
-    });
-    var months = [], i;
-    if (state.donutYear === 'all') {
-      var now = new Date();
-      for (i = 11; i >= 0; i--) {
-        var d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-        months.push(d.getFullYear() + '-' + pad2(d.getMonth() + 1));
-      }
+    var byYear = state.donutYear === 'all';
+    var recs = scopeRecords().filter(function (r) { return r.type === 'expense'; });
+    var cols = [], i;
+    if (byYear) {
+      var ys = [];
+      recs.forEach(function (r) {
+        var y = Number(r.year);
+        if (y && ys.indexOf(y) < 0) ys.push(y);
+      });
+      ys.sort(function (a, b) { return a - b; });
+      cols = ys.map(function (y) { return String(y); });
     } else {
-      for (i = 1; i <= 12; i++) months.push(String(state.donutYear) + '-' + pad2(i));
+      for (i = 1; i <= 12; i++) cols.push(String(state.donutYear) + '-' + pad2(i));
     }
-    /* 落在当前 12 个月之外的记录不参与，免得污染合计 */
+    /* 落在这些列之外的记录不参与，免得污染合计 */
     var inRange = {};
-    months.forEach(function (m) { inRange[m] = {}; });
+    cols.forEach(function (m) { inRange[m] = {}; });
     recs.forEach(function (r) {
-      var m = String(r.date || '').slice(0, 7);
-      if (!inRange[m]) return;
+      var k = byYear ? String(r.year) : String(r.date || '').slice(0, 7);
+      if (!inRange[k]) return;
       var c = r.category || '其它';
-      inRange[m][c] = (inRange[m][c] || 0) + r.amount;
+      inRange[k][c] = (inRange[k][c] || 0) + r.amount;
     });
     var cats = EXPENSE_CATS.filter(function (c) {
-      return months.some(function (m) { return (inRange[m][c] || 0) > 0; });
+      return cols.some(function (m) { return (inRange[m][c] || 0) > 0; });
     });
     if (!cats.length) {
-      el.innerHTML = '<div class="spend-empty"><svg class="empty-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16l-1.5 12h-13z"/><path d="M9 8V5a3 3 0 0 1 6 0v3"/></svg>这 12 个月还没有支出记录</div>';
+      el.innerHTML = '<div class="spend-empty"><svg class="empty-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16l-1.5 12h-13z"/><path d="M9 8V5a3 3 0 0 1 6 0v3"/></svg>' +
+        (byYear ? '还没有支出记录' : '这一年还没有支出记录') + '</div>';
       return;
     }
     var colors = catColors(p), idx = {};
     EXPENSE_CATS.forEach(function (c, k) { idx[c] = k; });
-    var monthTotals = months.map(function (m) {
+    var colTotals = cols.map(function (m) {
       return cats.reduce(function (a, c) { return a + (inRange[m][c] || 0); }, 0);
     });
-    var grand = monthTotals.reduce(function (a, b) { return a + b; }, 0);
+    var grand = colTotals.reduce(function (a, b) { return a + b; }, 0);
     var catTotals = {};
     cats.forEach(function (c) {
-      catTotals[c] = months.reduce(function (a, m) { return a + (inRange[m][c] || 0); }, 0);
+      catTotals[c] = cols.reduce(function (a, m) { return a + (inRange[m][c] || 0); }, 0);
     });
-    var labels = months.map(function (m) {
-      return state.donutYear === 'all'
-        ? m.slice(2, 4) + '.' + Number(m.slice(5))
-        : Number(m.slice(5)) + '月';
+    var labels = cols.map(function (m) {
+      return byYear ? m : Number(m.slice(5)) + '月';
     });
-    var fullLabels = months.map(function (m) {
-      return state.donutYear === 'all' ? m : state.donutYear + ' 年 ' + Number(m.slice(5)) + ' 月';
+    var fullLabels = cols.map(function (m) {
+      return byYear ? m + ' 年' : state.donutYear + ' 年 ' + Number(m.slice(5)) + ' 月';
     });
-    /* v1.15.4：格子不再只有数字。每格三行 —— 金额（放大到 16px）、
-       一条按「该格 ÷ 全表最大单格」定长的分类色条、占比文字。
-       整张表因此像一张矩阵图：横着看某分类一年怎么起伏，竖着看某月谁最贵，
-       扫条形长度就知道钱压在哪一格里。 */
-    var maxCell = 0;
-    cats.forEach(function (c) {
-      months.forEach(function (m) {
-        var v = inRange[m][c] || 0;
-        if (v > maxCell) maxCell = v;
-      });
-    });
+    /* v1.15.5：条长改用「该格占这一列的比例」—— 和下面那行百分比数字是同一把尺，
+       看到 78% 就是 78% 的长度，条与数字对得上；跨列「哪个月花得多」交给表头的迷你柱。 */
     /* 没花钱的格子留一个点，不写 0 —— 一眼能扫出断档 */
     function cell(v, pct, color) {
       if (!v) return '<span class="dm-dash">·</span>';
-      var w = maxCell ? Math.max(4, Math.round(v / maxCell * 100)) : 0;
-      return '<b>' + fmtAxis(v) + '</b>' +
+      var w = Math.max(3, Math.min(100, Math.round(pct)));
+      return '<b>' + fmtNum(v) + '</b>' +
         '<span class="dm-bar"><i style="width:' + w + '%;--bc:' + (color || 'var(--primary)') + '"></i></span>' +
         '<em>' + pctText(pct) + '</em>';
     }
-    /* 合计格：条长按「占全年总额」算，和右上角那个总计（100%）用同一把尺，
+    /* 合计格：条长按「占全表总额」算，和整表总计（100%）用同一把尺，
        否则合计列会被最大单格的尺度撑成一片满格，读不出谁轻谁重 */
     function cellSum(v, pct, color) {
       var w = grand ? Math.max(4, Math.round(v / grand * 100)) : 0;
-      return '<b>' + fmtAxis(v) + '</b>' +
+      return '<b>' + fmtNum(v) + '</b>' +
         '<span class="dm-bar is-sum"><i style="width:' + w + '%;--bc:' + (color || 'var(--primary)') + '"></i></span>' +
         '<em>' + pctText(pct) + '</em>';
     }
-    /* 表头第二行：12 根按当月总额定高的迷你柱，与下面每一列严格对齐 ——
-       不读数字也能一眼看出全年哪几个月花得多 */
-    var maxMonth = Math.max.apply(null, monthTotals.concat([1]));
-    var h = '<div class="dm-wrap"><table class="dm-table"><thead><tr class="dm-mon">' +
+    /* 表头第二行：按每列合计定高的一组迷你柱，与下面每一列严格对齐 ——
+       不读数字也能一眼看出哪几列花得多 */
+    var maxCol = Math.max.apply(null, colTotals.concat([1]));
+    var h = '<div class="dm-wrap"><table class="dm-table' + (byYear ? ' is-years' : '') +
+      '"><colgroup><col class="dm-col-cat">' +
+      '<col span="' + cols.length + '"><col class="dm-col-sum"></colgroup>' +
+      '<thead><tr class="dm-mon">' +
       '<th class="dm-corner" rowspan="2">分类</th>' +
-      months.map(function (m, k) {
+      cols.map(function (m, k) {
         return '<th class="dm-m" data-mi="' + k + '" title="' + fullLabels[k] +
-          ' · 合计 ' + fmtYuan(monthTotals[k]) + '">' + labels[k] + '</th>';
+          ' · 合计 ' + fmtYuan(colTotals[k]) + '">' + labels[k] + '</th>';
       }).join('') +
       '<th class="dm-total" rowspan="2">合计</th></tr><tr class="dm-barhead">' +
-      monthTotals.map(function (t, k) {
+      colTotals.map(function (t, k) {
+        /* 空列不画柱 —— 给它 3px 的保底高度反而像「有记录」 */
+        var bar = t ? '<span style="height:' +
+          Math.max(3, Math.round(t / maxCol * 100)) + '%"></span>' : '';
         return '<th class="dm-sp" data-mi="' + k + '" title="' + fullLabels[k] +
-          ' · 合计 ' + fmtYuan(t) + '"><span style="height:' +
-          (t ? Math.max(3, Math.round(t / maxMonth * 100)) : 0) + '%"></span></th>';
+          ' · 合计 ' + fmtYuan(t) + '">' + bar + '</th>';
       }).join('') + '</tr></thead><tbody>';
     cats.forEach(function (c) {
       h += '<tr data-cat="' + esc(c) + '"><th class="dm-cat"><span class="dm-dot" style="--dot:' +
         colors[idx[c]] + '"></span>' + esc(c) + '</th>';
-      months.forEach(function (m, k) {
+      cols.forEach(function (m, k) {
         var v = inRange[m][c] || 0;
-        h += '<td>' + cell(v, monthTotals[k] ? v / monthTotals[k] * 100 : 0, colors[idx[c]]) + '</td>';
+        h += '<td>' + cell(v, colTotals[k] ? v / colTotals[k] * 100 : 0, colors[idx[c]]) + '</td>';
       });
       h += '<td class="dm-total">' +
         cellSum(catTotals[c], grand ? catTotals[c] / grand * 100 : 0, colors[idx[c]]) + '</td></tr>';
     });
     h += '</tbody><tfoot><tr><th class="dm-cat">合计</th>';
-    months.forEach(function (m, k) {
-      h += '<td class="dm-total">' + cellSum(monthTotals[k], grand ? monthTotals[k] / grand * 100 : 0, 'var(--expense)') + '</td>';
+    cols.forEach(function (m, k) {
+      h += '<td class="dm-total">' + cellSum(colTotals[k], grand ? colTotals[k] / grand * 100 : 0, 'var(--expense)') + '</td>';
     });
     h += '<td class="dm-total">' + cellSum(grand, 100, 'var(--expense)') + '</td></tr></tfoot></table></div>';
     el.innerHTML = h;
 
     var sub = $('donutSub');
     function defaultSub() {
-      if (sub) sub.textContent = '一行＝一个分类 · 一列＝一个月 · 条长按全年最大单格算';
+      if (sub) sub.textContent = byYear
+        ? '一行一个分类 · 一列一年 · 金额单位元 · 条长＝占当年比例'
+        : '一行一个分类 · 一列一个月 · 金额单位元 · 条长＝占当月比例';
     }
     function clearOn() {
       Array.prototype.forEach.call(el.querySelectorAll('.is-on'), function (n) { n.classList.remove('is-on'); });
@@ -2325,19 +2342,19 @@
         var c = row.getAttribute('data-cat');
         clearOn();
         row.classList.add('is-on');
-        if (sub) sub.textContent = c + ' · 全年 ' + fmtYuan(catTotals[c]) +
-          ' · 月均 ' + fmtAxis(catTotals[c] / 12);
+        if (sub) sub.textContent = byYear
+          ? c + ' · 全期 ¥' + fmtNum(catTotals[c]) + ' · 年均 ¥' + fmtNum(catTotals[c] / Math.max(1, cols.length))
+          : c + ' · 全年 ¥' + fmtNum(catTotals[c]) + ' · 月均 ¥' + fmtNum(catTotals[c] / 12);
       });
     });
     Array.prototype.forEach.call(el.querySelectorAll('th.dm-m, th.dm-sp'), function (th) {
       th.addEventListener('click', function () {
         var k = Number(th.getAttribute('data-mi'));
         clearOn();
-        /* 表头两行（月份名 + 迷你柱）一起亮，再给整列格子打标 */
+        /* 表头两行（列名 + 迷你柱）一起亮，再给整列格子打标 */
         Array.prototype.forEach.call(el.querySelectorAll('thead th[data-mi="' + k + '"]'), function (n) {
           n.classList.add('is-on');
         });
-        /* 整列一起亮：给每行同下标的格子打标 */
         Array.prototype.forEach.call(el.querySelectorAll('tbody tr'), function (row) {
           var td = row.children[k + 1];
           if (td) td.classList.add('is-on');
@@ -2345,10 +2362,10 @@
         var ft = el.querySelector('tfoot tr').children[k + 1];
         if (ft) ft.classList.add('is-on');
         var top = cats.slice().sort(function (a, b) {
-          return (inRange[months[k]][b] || 0) - (inRange[months[k]][a] || 0);
+          return (inRange[cols[k]][b] || 0) - (inRange[cols[k]][a] || 0);
         })[0];
-        if (sub) sub.textContent = fullLabels[k] + ' · 合计 ' + fmtYuan(monthTotals[k]) +
-          (top && monthTotals[k] ? ' · ' + top + ' 占 ' + pctText((inRange[months[k]][top] || 0) / monthTotals[k] * 100) : '');
+        if (sub) sub.textContent = fullLabels[k] + ' · 合计 ¥' + fmtNum(colTotals[k]) +
+          (top && colTotals[k] ? ' · ' + top + ' 占 ' + pctText((inRange[cols[k]][top] || 0) / colTotals[k] * 100) : '');
       });
     });
     defaultSub();
@@ -2439,7 +2456,9 @@
     /* 副标题跟着口径走，别让人以为还在看排行榜 */
     var subEl = $('donutSub');
     if (subEl) subEl.textContent =
-      state.donutMode === 'month' ? '12 个月并排 · 看每月花了多少' :
+      state.donutMode === 'month'
+        ? (state.donutYear === 'all' ? '一年一列 · 看各分类逐年变化' : '12 个月并排 · 看每月花了多少')
+        :
       state.donutMode === 'trend' ? '12 个月占比走势' : '点击分类看日历';
     if (state.donutMode === 'month') { renderDonutMonths(p, el); return; }
     if (state.donutMode === 'trend') { renderDonutTrend(p, el); return; }
@@ -8698,8 +8717,8 @@
     if (L.spans && Array.isArray(L.spans.weight) && Number(L.spans.weight[1]) === 6) {
       L.spans.weight = [Number(L.spans.weight[0]) || 4, 7];
     }
-    /* v1.15.4：构成卡从 4×6 长到整行 12×9 —— 月度交叉表要一次看全 12 个月，
-       每格还得塞得下 16px 的金额 + 色条 + 占比，4 列宽只能横滚着找月份。
+    /* v1.15.4～1.15.5：构成卡从 4×6 长到整行 12×11 —— 月度交叉表要一次看全 12 个月，
+       每格还得塞得下 16px 的完整金额 + 色条 + 占比，4 列宽只能横滚着找月份。
        只迁移「还是旧默认尺寸」的布局，用户自己拖过的宽度 / 高度原样保留。 */
     if (L.spans && Array.isArray(L.spans.donut) &&
       Number(L.spans.donut[0]) === 4 &&
