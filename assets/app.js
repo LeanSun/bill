@@ -10,7 +10,7 @@
 
   /* 资源版本：本地静态页每次发布都得换 URL，否则浏览器会拿 max-age=600
      的旧副本 —— 改了样式/脚本却在页面上看不见，多半就是这一层。 */
-  var ASSET_V = '1.15.0';
+  var ASSET_V = '1.15.1';
 
   /* ---------------- 常量 ----------------
      SEED / 年份不再是脚本加载时就算好的常量：私人数据要等门禁脚本
@@ -1883,10 +1883,11 @@
     }
   }
 
-  /* v1.15.0：体重 · 月度对比。每个月一根柱 = 当月平均体重。
-     日曲线回答「这一个月怎么走的」，月均柱回答「月与月差多少」——
+  /* 体重 · 月度对比（v1.15.0 建，v1.15.1 换成折线 + 面积）。
+     日曲线回答「这一个月怎么走的」，月均线回答「月与月差多少」——
      四年的记录铺在一条时间轴上时，只有后者一眼读得出趋势。
-     没有记录的月份不删、留一个空位，这样「中间断了两个月」也看得出来。 */
+     没有记录的月份不删、留一个 null 空位让线断开，
+     这样「中间断了两个月」也看得出来，不会补一段假的下降。 */
   function renderWeightMonth(p, w, keys) {
     var bucket = {};
     keys.forEach(function (k) {
@@ -1937,7 +1938,7 @@
       return multiYear ? r.m.slice(2, 4) + '.' + r.m.slice(5) : Number(r.m.slice(5)) + '月';
     });
     var o = baseOption(p);
-    o.grid = { left: 6, right: 14, top: 30, bottom: 6, containLabel: true };
+    o.grid = { left: 6, right: 30, top: 30, bottom: 6, containLabel: true };
     o.tooltip = tooltipCommon(p, {
       trigger: 'axis',
       axisPointer: { type: 'shadow', shadowStyle: { color: withAlpha(p.muted, .09) } },
@@ -1965,32 +1966,45 @@
       axisLabel: { color: p.muted, fontSize: 10.5, fontFamily: p.font, formatter: function (v) { return v.toFixed(0); } }
     });
     o.series = [{
-      name: '月均体重', type: 'bar', barMaxWidth: 22,
+      name: '月均体重', type: 'line', smooth: .34,
+      symbol: 'circle', symbolSize: 7, showSymbol: rows.length <= 26,
+      /* 空月是 null，线在这里断开 —— 断档看得见，也不编一段假的下坡 */
       data: rows.map(function (r, i) {
-        /* 最近一个月用实色压住，其余淡一档：一眼知道「现在在哪」 */
-        var isLast = i === rows.length - 1;
+        var isLast = i === rows.length - 1 && r.avg !== null;
         return {
           value: r.avg,
-          itemStyle: {
-            color: isLast
-              ? gradV(withAlpha(p.primary, 1), withAlpha(p.primary, .42))
-              : gradV(withAlpha(p.primary, .72), withAlpha(p.primary, .18)),
-            borderRadius: [5, 5, 0, 0]
-          }
+          symbolSize: isLast ? 10 : 7,
+          itemStyle: isLast
+            ? { color: p.primary, borderColor: p.surface, borderWidth: 2.5,
+                shadowBlur: 16, shadowColor: withAlpha(p.primary, .6) }
+            : { color: p.primary, borderColor: p.surface, borderWidth: 2 },
+          label: isLast ? { show: false } : undefined
         };
       }),
+      lineStyle: {
+        width: 3, color: p.primary,
+        shadowBlur: 14, shadowColor: withAlpha(p.primary, .32), shadowOffsetY: 6
+      },
+      areaStyle: { color: gradV(withAlpha(p.primary, .3), withAlpha(p.primary, 0)) },
       label: {
-        /* 柱顶数字约 22px 宽，一根柱摊不到 20px 就别标了（全部年份画 24 根时就是这样）。
-           月数少的时候按容器宽度算，手机和桌面都能标上。 */
+        /* 一个数字约 22px，一根柱摊不到 20px 就别标（画 24 个月时就是这样） */
         show: valid.length <= 13 &&
           ((($('chartWeight') || {}).offsetWidth || 640) / Math.max(1, rows.length)) >= 20,
-        position: 'top', distance: 4,
-        color: p.text2, fontSize: 10, fontWeight: 700, fontFamily: p.font,
+        position: 'top', distance: 6,
+        color: p.text2, fontSize: 10.5, fontWeight: 700, fontFamily: p.font,
         formatter: function (d) {
           return d.value === null || d.value === undefined ? '' : Number(d.value).toFixed(1);
         }
       },
-      emphasis: { itemStyle: { shadowBlur: 12, shadowColor: withAlpha(p.primary, .3) } },
+      /* 末点单独放大 + 光晕，数值用 endLabel 写在右边，别的点不再重复标 */
+      endLabel: {
+        show: valid.length > 0, distance: 8,
+        formatter: function (d) {
+          return d.value === null || d.value === undefined ? '' : Number(d.value).toFixed(1);
+        },
+        color: p.primary, fontSize: 11, fontWeight: 700, fontFamily: p.font
+      },
+      emphasis: { focus: 'series', scale: 1.35 },
       markLine: valid.length > 1 ? {
         silent: true, symbol: 'none',
         lineStyle: { type: 'dashed', color: p.muted, width: 1, opacity: .7 },
@@ -8522,7 +8536,9 @@
          高度按内容定：构成是 4 行列表（约 250px）→ 5 行；结余折线 4 行刚好，
          两者叠起来 9 行，与趋势卡等高。 */
       trend: [8, 9], donut: [4, 5], balance: [4, 4],
-      priciest: [4, 6], weight: [4, 6], top: [4, 6],
+      /* v1.15.1：体重图从柱子换成折线 + 面积后，6 行只剩 214px 画布，
+         折线的起落被压平；加到 7 行，多出 58px，线条才舒展开。 */
+      priciest: [4, 6], weight: [4, 7], top: [4, 6],
       stack: [12, 7],
       cubestats: [12, 3],
       cubeyear: [6, 5], cubetype: [6, 5],
@@ -8580,6 +8596,11 @@
   }
   function applyLayout(L) {
     if (!ovGrid || !validLayout(L)) return;
+    /* v1.15.1：旧布局里体重卡还是默认 6 行时，升到 7 行给折线让出高度。
+       用户自己拖过高度的（不是 6）原样保留，云同步下来的布局也走这一条。 */
+    if (L.spans && Array.isArray(L.spans.weight) && Number(L.spans.weight[1]) === 6) {
+      L.spans.weight = [Number(L.spans.weight[0]) || 4, 7];
+    }
     var byId = {}, i;
     Array.prototype.forEach.call(ovGrid.children, function (el) {
       if (el.dataset && el.dataset.ovId) byId[el.dataset.ovId] = el;
