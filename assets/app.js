@@ -10,7 +10,7 @@
 
   /* 资源版本：本地静态页每次发布都得换 URL，否则浏览器会拿 max-age=600
      的旧副本 —— 改了样式/脚本却在页面上看不见，多半就是这一层。 */
-  var ASSET_V = '1.14.0';
+  var ASSET_V = '1.15.0';
 
   /* ---------------- 常量 ----------------
      SEED / 年份不再是脚本加载时就算好的常量：私人数据要等门禁脚本
@@ -209,7 +209,9 @@
     newUntil: 0,
     donutYear: 'all',
     donutMode: 'amount',   /* 支出构成：金额 / 占比 */
+    donutMonth: 'all',   /* v1.15.0：支出构成的月份筛选（'all' = 全年） */
     weightYear: 'all',
+    weightMode: 'daily',   /* v1.15.0：体重 明细 / 月度 */
     store: { added: [], edited: {}, deleted: [], weights: {}, weightCleared: [] },
     catColors: {},
     layout: null
@@ -1881,6 +1883,128 @@
     }
   }
 
+  /* v1.15.0：体重 · 月度对比。每个月一根柱 = 当月平均体重。
+     日曲线回答「这一个月怎么走的」，月均柱回答「月与月差多少」——
+     四年的记录铺在一条时间轴上时，只有后者一眼读得出趋势。
+     没有记录的月份不删、留一个空位，这样「中间断了两个月」也看得出来。 */
+  function renderWeightMonth(p, w, keys) {
+    var bucket = {};
+    keys.forEach(function (k) {
+      var v = Number(w[k]);
+      if (!isFinite(v)) return;
+      var m = k.slice(0, 7), b = bucket[m];
+      if (!b) { bucket[m] = { sum: v, n: 1, lo: v, hi: v }; return; }
+      b.sum += v; b.n++;
+      if (v < b.lo) b.lo = v;
+      if (v > b.hi) b.hi = v;
+    });
+    var have = Object.keys(bucket).sort(), rows = [], capped = false;
+    if (have.length) {
+      var y0 = Number(have[0].slice(0, 4)), m0 = Number(have[0].slice(5));
+      var y1 = Number(have[have.length - 1].slice(0, 4)), m1 = Number(have[have.length - 1].slice(5));
+      var seq = [];
+      for (var yy = y0, mm = m0; (yy < y1 || (yy === y1 && mm <= m1)) && seq.length < 96;) {
+        seq.push(yy + '-' + pad2(mm));
+        if (++mm > 12) { mm = 1; yy++; }
+      }
+      /* 全部年份时只画最近 24 个月：48 根柱挤在 256px 高、五百来像素宽的格子里读不出东西 */
+      if (state.weightYear === 'all' && seq.length > 24) { seq = seq.slice(seq.length - 24); capped = true; }
+      rows = seq.map(function (k) {
+        var b = bucket[k];
+        return b ? { m: k, avg: round(b.sum / b.n), n: b.n, lo: round(b.lo), hi: round(b.hi) } : { m: k, avg: null };
+      });
+    }
+    var valid = rows.filter(function (r) { return r.avg !== null; });
+    var avgAll = valid.length ? valid.reduce(function (a, r) { return a + r.avg; }, 0) / valid.length : 0;
+    var sub = $('weightSub');
+    if (sub) {
+      if (!valid.length) sub.textContent = '在天页「体重」里记下第一条';
+      else {
+        var t = (capped ? '近 ' : '') + valid.length + ' 个月 · 月均 ' + avgAll.toFixed(1) + ' kg';
+        if (valid.length > 1) {
+          var last = valid[valid.length - 1], prev = valid[valid.length - 2];
+          var d = last.avg - prev.avg;
+          var gap = (Number(last.m.slice(0, 4)) * 12 + Number(last.m.slice(5))) -
+                    (Number(prev.m.slice(0, 4)) * 12 + Number(prev.m.slice(5)));
+          t += ' · ' + (gap === 1 ? '较上月' : '较 ' + Number(prev.m.slice(5)) + ' 月') +
+            ' ' + (d >= 0 ? '+' : '−') + Math.abs(d).toFixed(1) + ' kg';
+        }
+        sub.textContent = t;
+      }
+    }
+    var multiYear = rows.length > 1 && rows[0].m.slice(0, 4) !== rows[rows.length - 1].m.slice(0, 4);
+    var labels = rows.map(function (r) {
+      return multiYear ? r.m.slice(2, 4) + '.' + r.m.slice(5) : Number(r.m.slice(5)) + '月';
+    });
+    var o = baseOption(p);
+    o.grid = { left: 6, right: 14, top: 30, bottom: 6, containLabel: true };
+    o.tooltip = tooltipCommon(p, {
+      trigger: 'axis',
+      axisPointer: { type: 'shadow', shadowStyle: { color: withAlpha(p.muted, .09) } },
+      formatter: function (ps) {
+        if (!ps || !ps.length) return '';
+        var r = rows[ps[0].dataIndex];
+        if (!r || r.avg === null) return '';
+        var mlabel = r.m.slice(0, 4) + ' 年 ' + Number(r.m.slice(5)) + ' 月';
+        return '<div style="font-weight:700;margin-bottom:3px">' + mlabel + '</div>' +
+          '<span style="color:' + p.primary + '">●</span> 月均 <b>' + r.avg.toFixed(1) + ' kg</b>' +
+          '<div style="color:' + p.muted + ';font-size:11px;margin-top:2px">' +
+          r.n + ' 次称重 · ' + r.lo.toFixed(1) + '～' + r.hi.toFixed(1) + ' kg</div>';
+      }
+    });
+    o.xAxis = catAxis(p, labels, {
+      axisLabel: {
+        color: p.muted, fontSize: 10.5, fontFamily: p.font,
+        interval: labelInterval('chartWeight', labels.length, 38), hideOverlap: true
+      }
+    });
+    o.yAxis = valAxis(p, {
+      scale: true,
+      min: function (v) { return Math.floor(v.min - 1); },
+      max: function (v) { return Math.ceil(v.max + 1); },
+      axisLabel: { color: p.muted, fontSize: 10.5, fontFamily: p.font, formatter: function (v) { return v.toFixed(0); } }
+    });
+    o.series = [{
+      name: '月均体重', type: 'bar', barMaxWidth: 22,
+      data: rows.map(function (r, i) {
+        /* 最近一个月用实色压住，其余淡一档：一眼知道「现在在哪」 */
+        var isLast = i === rows.length - 1;
+        return {
+          value: r.avg,
+          itemStyle: {
+            color: isLast
+              ? gradV(withAlpha(p.primary, 1), withAlpha(p.primary, .42))
+              : gradV(withAlpha(p.primary, .72), withAlpha(p.primary, .18)),
+            borderRadius: [5, 5, 0, 0]
+          }
+        };
+      }),
+      label: {
+        /* 柱顶数字约 22px 宽，一根柱摊不到 20px 就别标了（全部年份画 24 根时就是这样）。
+           月数少的时候按容器宽度算，手机和桌面都能标上。 */
+        show: valid.length <= 13 &&
+          ((($('chartWeight') || {}).offsetWidth || 640) / Math.max(1, rows.length)) >= 20,
+        position: 'top', distance: 4,
+        color: p.text2, fontSize: 10, fontWeight: 700, fontFamily: p.font,
+        formatter: function (d) {
+          return d.value === null || d.value === undefined ? '' : Number(d.value).toFixed(1);
+        }
+      },
+      emphasis: { itemStyle: { shadowBlur: 12, shadowColor: withAlpha(p.primary, .3) } },
+      markLine: valid.length > 1 ? {
+        silent: true, symbol: 'none',
+        lineStyle: { type: 'dashed', color: p.muted, width: 1, opacity: .7 },
+        label: { formatter: '均 ' + avgAll.toFixed(1) + ' kg', color: p.muted, fontSize: 10, position: 'insideEndTop' },
+        data: [{ yAxis: avgAll }]
+      } : undefined
+    }];
+    o.graphic = valid.length ? [] : [{
+      type: 'text', left: 'center', top: 'middle',
+      style: { text: '还没有体重记录\n在天页「体重」里记下第一条', fill: p.muted,
+        fontSize: 12, lineHeight: 20, textAlign: 'center', fontFamily: p.font }
+    }];
+    setOpt('chartWeight', o);
+  }
   /* 体重记录：按日期升序的折线 + 平均线。数据来自 state.store.weights，
      与账目共用同一份 localStorage / 云同步快照。 */
   function renderWeight(p) {
@@ -1907,6 +2031,8 @@
     var keys = allKeys.filter(function (k) {
       return state.weightYear === 'all' || k.slice(0, 4) === String(state.weightYear);
     });
+    /* v1.15.0：明细 = 日曲线，月度 = 每月一根柱比月均 */
+    if (state.weightMode === 'month') { renderWeightMonth(p, w, keys); return; }
     var vals = keys.map(function (k) { return Number(w[k]); });
     var ts = keys.map(function (k) { return new Date(k + 'T00:00:00').getTime(); });
     /* 隔了 45 天以上的两笔之间插一个空点，把线断开。
@@ -2019,9 +2145,59 @@
     box.style.setProperty('--seg-n', String(ys.length));
     setSegActive(box, 'data-dy', state.donutYear);
   }
+  /* v1.15.0：支出构成的月份筛选。以前只有年份这一档，「这个月各分类花了多少」
+     只能翻日历去估。选到某一年之后，年份条下面多出一排月份（全年 + 有支出的月份），
+     点一下就只看那一个月 —— 翻月份就是月度对比。
+     「趋势」那一档本身就是按月排开的，不需要再选月，切过去时这排整条收起。 */
+  function fillDonutMonths() {
+    var box = $('donutMonth');
+    if (!box) return;
+    if (state.donutYear === 'all') state.donutMonth = 'all';
+    /* 趋势那一档本身就是按月排开的，看趋势时这排先收起 —— 但选过的月份记着，
+       切回金额 / 占比还是刚才那一个月 */
+    if (state.donutYear === 'all' || state.donutMode === 'trend') {
+      if (!box.hidden) { box.hidden = true; box.innerHTML = ''; }
+      box.dataset.sig = '';
+      return;
+    }
+    var months = [];
+    allRecords().forEach(function (r) {
+      if (r.type === 'income') return;
+      if (String(r.year) !== String(state.donutYear)) return;
+      var m = Number(r.month);
+      if (m && months.indexOf(m) < 0) months.push(m);
+    });
+    months.sort(function (x, y) { return x - y; });
+    if (!months.length) { box.hidden = true; box.dataset.sig = ''; return; }
+    /* 换了一年之后，原来选的月份可能这一年根本没有：退回全年 */
+    if (state.donutMonth !== 'all' && months.indexOf(Number(state.donutMonth)) < 0) state.donutMonth = 'all';
+    var sig = months.join(',') + '|' + state.donutMonth;
+    if (box.dataset.sig !== sig) {
+      box.dataset.sig = sig;
+      box.innerHTML = ['all'].concat(months).map(function (m) {
+        /* 只写数字：日期条 13 颗（全年 + 12 个月），带「月」字要多出 40px，
+           这张卡只有三百来像素宽，宁可瘦一点，也别让最后几个月被切掉。
+           悬停与读屏都给了完整说法。 */
+        return '<button type="button" data-dm2="' + m + '" title="' +
+          (m === 'all' ? state.donutYear + ' 年全年' : state.donutYear + ' 年 ' + m + ' 月') + '"' +
+          (String(state.donutMonth) === String(m) ? ' class="is-active"' : '') + '>' +
+          (m === 'all' ? '全年' : m) + '</button>';
+      }).join('');
+    }
+    box.hidden = false;
+    setSegActive(box, 'data-dm2', state.donutMonth);
+  }
   function bindDonutYear() {
     bindSeg($('donutYear'), 'data-dy', function (v) {
       state.donutYear = v;
+      /* 换年就等于换了月份池，先把月份退回全年，免得停在「7 月」上不动 */
+      state.donutMonth = 'all';
+      renderCharts('overview', 'instant');
+    });
+  }
+  function bindDonutMonth() {
+    bindSeg($('donutMonth'), 'data-dm2', function (v) {
+      state.donutMonth = v;
       renderCharts('overview', 'instant');
     });
   }
@@ -2131,8 +2307,15 @@
 
   function renderDonut(p) {
     fillDonutYears();
+    fillDonutMonths();
+    /* v1.15.0：年份之下再收一层月份。选到某个月时，排行榜 / 占比 / 预算比
+       都只算这一个月 —— 翻月份就是月度对比。 */
     var data = catTotals(scopeRecords().filter(function (r) {
-      return state.donutYear === 'all' || String(r.year) === String(state.donutYear);
+      if (state.donutYear !== 'all' && String(r.year) !== String(state.donutYear)) return false;
+      if (state.donutMonth !== 'all') {
+        return String(r.date || '').slice(0, 7) === String(state.donutYear) + '-' + pad2(state.donutMonth);
+      }
+      return true;
     })).filter(function (d) { return d.value > 0; }).sort(function (a, b) { return b.value - a.value; });
     var el = $('chartDonut'); if (!el) return;
     try {
@@ -2144,7 +2327,11 @@
       renderDonutTrend(p, el);
       return;
     }
-    if (!data.length) { el.innerHTML = '<div class="spend-empty"><svg class="empty-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16l-1.5 12h-13z"/><path d="M9 8V5a3 3 0 0 1 6 0v3"/></svg>这一年还没有支出记录</div>'; return; }
+    if (!data.length) {
+      var noneTip = state.donutMonth !== 'all' ? '这个月还没有支出记录' : '这一年还没有支出记录';
+      el.innerHTML = '<div class="spend-empty"><svg class="empty-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16l-1.5 12h-13z"/><path d="M9 8V5a3 3 0 0 1 6 0v3"/></svg>' + noneTip + '</div>';
+      return;
+    }
     var total = data.reduce(function (sum, d) { return sum + d.value; }, 0);
     /* v1.0.67：月均预算 = 近 6 个有支出月份的均值，给每行算「占预算 %」 */
     var budSum = 0, budN = 0, nowD = new Date();
@@ -2159,7 +2346,9 @@
     }
     var monthBudget = budN ? budSum / budN : 0;
     var yearFactor = state.donutYear === 'all' ? Math.max(1, YEARS.length) : 1;
-    var budgetBase = monthBudget * 12 * yearFactor;
+    /* 选到某个月时，参照系就是那一个月的月均 —— 再折回全年就没意义了 */
+    var monthOnly = state.donutMonth !== 'all';
+    var budgetBase = monthOnly ? monthBudget : monthBudget * 12 * yearFactor;
     /* 近 12 个月各分类的月度合计：给每行画一根迷你折线（第 8 条） */
     var sparkSlots = [], sparkIndex = {};
     for (var si = 11; si >= 0; si--) {
@@ -2186,8 +2375,9 @@
       var spark = sparkByCat[d.name] ? catSparkSVG(sparkByCat[d.name], col) : '';
       var budChip = '';
       if (budgetBase > 0) {
-        budChip = '<span class="spend-bud" title="占近6月月均折算预算">' +
-          pctText(d.value / budgetBase * 100) + ' 预算</span>';
+        budChip = '<span class="spend-bud" title="' +
+          (monthOnly ? '占近 6 个月的月均' : '占近6月月均折算预算') + '">' +
+          pctText(d.value / budgetBase * 100) + (monthOnly ? ' 月均' : ' 预算') + '</span>';
       }
       return '<button type="button" class="spend-row" data-cat="' + esc(d.name) + '"' +
         ' title="' + esc(d.name + ' ' + fmtYuan(d.value) + ' · ' + pctText(pct) + '，点击看明细') + '">' +
@@ -7296,10 +7486,15 @@
     backdropDismiss($('confirmBackdrop'), closeConfirm);
     if ($('undoBtn')) $('undoBtn').addEventListener('click', doUndo);
     bindDonutYear();
+    bindDonutMonth();
     bindDonutMode();
     bindTrendYear();
     bindSeg($('weightYear'), 'data-wy', function (v) {
       state.weightYear = v;
+      renderCharts('overview', 'instant');
+    });
+    bindSeg($('weightMode'), 'data-wm', function (v) {
+      state.weightMode = v;
       renderCharts('overview', 'instant');
     });
     /* v1.0.40：魔方子页在 iframe 里开弹窗时，父页这一层也跟着糊起来。

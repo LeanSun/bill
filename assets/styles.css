@@ -4046,6 +4046,93 @@ html[data-theme="dark"] .card:hover { border-color: color-mix(in srgb, var(--pri
 }
 
 /* ==================================================================
+   v1.15.0 · 支出构成的月份条 + 体重的「明细 / 月度」
+   ----------------------------------------------------------------
+   两件事都是同一句话：这几张卡原来只到「年」，再往下就没有了。
+   支出构成补一排月份，体重补一种按月平均的读法。
+   ================================================================== */
+
+/* ---- 支出构成的月份条 ------------------------------------------------
+   选了某一年之后，年份条下面多一排月份（全年 + 有支出的月份）。
+   它不是滑块 seg，而是自带选中底的小胶囊：13 颗（全年 + 12 个月）在
+   窄卡里必定要横滑或溢出，滑块一旦滑出可视区位置就对不上了 ——
+   改成「谁选中谁自己带一块底」，滑到哪儿都不会错位。 */
+.donut-head > .donut-months {
+  grid-column: 1 / -1; grid-row: 3; justify-self: end;
+  display: flex; align-items: center; gap: 2px;
+  flex-wrap: nowrap; justify-content: flex-start;
+  margin: 0; min-width: 0; max-width: 100%; padding: 3px;
+  overflow-x: auto; overflow-y: hidden;
+  scrollbar-width: none; -ms-overflow-style: none;
+}
+.donut-head > .donut-months::-webkit-scrollbar { display: none; }
+.donut-months button {
+  flex: 0 0 auto; padding: 4px 6px; border: 0; border-radius: var(--radius-xs);
+  background: transparent; color: var(--text-2);
+  font-size: var(--fs-2xs); font-weight: 700; line-height: 1.4; white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  transition: background-color .18s, color .18s, box-shadow .18s;
+}
+.donut-months button:hover { color: var(--text); }
+.donut-months button.is-active {
+  background: var(--surface); color: var(--text);
+  box-shadow: var(--shadow-sm), 0 1px 4px rgba(24, 39, 75, .08);
+}
+
+/* ---- 体重：表头两行栅格 ----------------------------------------------
+   与支出构成、月度趋势同款：标题与年份同行，副标题与「明细 / 月度」同行。
+   不这样的话，副标题那一长串（条数 · 最新 · 区间 · 较首次）会和年份条
+   抢同一行，窄卡里两边都被压。 */
+.chart-card:has(.weight-head) .card-head.weight-head {
+  display: grid;
+  grid-template-columns: minmax(96px, 1fr) minmax(0, max-content);
+  align-items: center;
+  column-gap: 12px; row-gap: 7px;
+  flex-wrap: nowrap; overflow: hidden;
+}
+.weight-head > h3 {
+  grid-column: 1; grid-row: 1; margin: 0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.weight-head > .weight-years {
+  grid-column: 2; grid-row: 1; justify-self: end;
+  margin: 0; min-width: 0; max-width: 100%;
+}
+.weight-head > p {
+  grid-column: 1; grid-row: 2; margin: 0; line-height: 1.35;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.weight-head > .weight-mode {
+  grid-column: 2; grid-row: 2; justify-self: end;
+  margin: 0; width: 104px; min-width: 0; padding: 3px;
+}
+.weight-mode button {
+  padding: 5px 2px; border: 0; background: transparent;
+  font-size: var(--fs-xs); font-weight: 700; white-space: nowrap;
+}
+.weight-mode.seg button.is-active { color: var(--text); }
+
+@media (max-width: 1240px) {
+  /* 与支出构成同款：窄卡里退回换行排布，月份条自己占一行 */
+  .chart-card:has(.donut-head) .card-head.donut-head > .donut-months {
+    flex: 1 1 100%; order: 5; margin-left: 0; justify-self: stretch;
+  }
+  .weight-head > .weight-years.seg button { padding-left: 6px; padding-right: 6px; font-size: var(--fs-2xs); }
+}
+@media (max-width: 620px) {
+  /* 手机：标题与「明细 / 月度」同一行，副标题、年份条各占一整行 */
+  .weight-head > h3 { grid-column: 1; grid-row: 1; }
+  .weight-head > .weight-mode { grid-column: 2; grid-row: 1; width: 96px; }
+  .weight-head > p { grid-column: 1 / -1; grid-row: 2; }
+  .weight-head > .weight-years {
+    grid-column: 1 / -1; grid-row: 3;
+    justify-self: stretch; justify-content: flex-start;
+  }
+  .donut-head > .donut-months { grid-row: 4; }
+}
+
+/* ==================================================================
    v1.0.72 · 社保卡重做（口径对齐 2026-10 工资条）
    ----------------------------------------------------------------
    核心变化：三组数字首尾闭合 —— 应发 = 工资 + 津贴，
