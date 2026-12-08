@@ -39,8 +39,6 @@
 @property --cat-travel { syntax: "<color>"; inherits: true; initial-value: #378add; }
 @property --cat-wear { syntax: "<color>"; inherits: true; initial-value: #d4537e; }
 @property --cat-fun { syntax: "<color>"; inherits: true; initial-value: #00bdb0; }
-/* 峰值格绕边流光要转角度，普通属性不能动画，注册一下 */
-@property --spin { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
 :root {
   --bg: #f4f6fa;
   --bg-glow-1: rgba(74, 108, 247, .075);
@@ -4062,22 +4060,25 @@ html[data-theme="dark"] .card:hover { border-color: color-mix(in srgb, var(--pri
   .donut-head > .donut-mode.seg button { padding-left: 7px; padding-right: 7px; font-size: var(--fs-2xs); }
 }
 
-/* ---- 支出构成 · 月度 / 年度热力矩阵（v1.16.0） -----------------------
+/* ---- 支出构成 · 月度 / 年度热力矩阵（v1.16.1） -----------------------
    行是分类，列是月份；年份选「全部」时列换成有记录的年份。两种读法共用一套样式。
    · 表头一行列名 + 一行中性迷你柱（按每列合计定高），与下面每列严格对齐；
    · 每格一个色块 —— 完整金额（16px，带千位分隔符）压在底色上，
-     底色 = 本行分类自己的颜色，深浅 = 该格 ÷ 本分类最贵那个月；
-   · 色相跟分类、明度跟热度：两条通道各管一件事，颜色负责「这是哪一类」，
-     深浅负责「这个月有多烫」。亮度走 OKLab，五个色相才能横向比深浅（见 heatTint）；
-   · 最贵那月：铺最深色 + 左上角一颗点 + 一圈分类色的绕边流光；
-   · 点任意一格可单独选中它：同行同列留亮、其余压暗，副标题读该格详情；
+     底色 = 筛选条上该分类的颜色，深浅 = 该格 ÷ 本分类最贵那个月；
+     热度 1 原样是分类色，往下只沿 OKLab 明度退向卡片底色、彩度同步收掉（见 heatTint）；
+   · 最贵那月：铺原色 + 一圈绕边流光（照抄月历「今天」那两条对跑的光带）；
+   · 点任意一格 = 跳到「账单」里那个月、那个分类（jumpToDetail），不再原地选中；
    · 合计列 / 合计行不进热力尺（它们不是「某个月」），只给淡底和数字。
    行高固定 54px，表格在卡片里垂直居中 —— 以前靠 height:100% 拉伸，
    卡片一高就把表头两行也撑成一大块。 */
+/* v1.16.1：只留横向滚动。之前是 overflow:auto + overscroll-behavior:contain，
+   鼠标停在卡片上滚轮全被这个内层盒子吃掉，页面一动不动（用户报的「滑不动」）。
+   纵向本来就不需要滚 —— 行高固定、卡片按跨度排好；把纵向关掉，滚轮自然落到页面上。 */
 .chart-donut .dm-wrap {
   width: 100%; height: 100%; min-height: 0;
   display: flex; flex-direction: column;
-  overflow: auto; overscroll-behavior: contain;
+  overflow-x: auto; overflow-y: hidden;
+  overscroll-behavior-x: contain;
   scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent;
 }
 .chart-donut .dm-wrap::-webkit-scrollbar { width: 6px; height: 6px; }
@@ -4178,51 +4179,50 @@ html[data-theme="dark"] .card:hover { border-color: color-mix(in srgb, var(--pri
 /* 数字压在流光之上 */
 .dm-heat b { position: relative; z-index: 2; }
 .dm-heat.is-deep b { color: var(--on-heat); }
-/* 最贵的一个月：本身就是本行最深那档，再挂一圈绕边流光 + 同色外发光。
-   流光颜色用分类自己的颜色（--cg），3.2 秒一圈 —— 整表扫一眼就知道哪个格子在跳。
-   环是用 padding + mask 抠出来的 1.5px 空心边，不动内容盒，数字不会被推。 */
+/* 最贵的一个月：本身就是本行最深那档，再挂一圈绕边流光。
+   流光直接照抄月历「今天」那一圈 —— 两条正对的光带差 180° 你追我赶，
+   每条纹路由「淡 → 亮 → 白热核 → 亮 → 淡」连续过渡，没有分段拼接；
+   2px 空心边用 padding + mask 抠出来，不动内容盒，数字不会被推。
+   光带用 --on-heat（浅色主题是白、暗色主题是深墨）：峰值块本来就铺满分类色，
+   再用分类色画光带跟底色糊成一片；分类色改由块外那圈同色柔光和 1px 外描边交代。 */
 .dm-heat.is-peak {
   background: var(--cc);
-  box-shadow: 0 0 0 1px rgb(var(--cr) / .3), 0 6px 16px -8px rgb(var(--cr) / .85);
+  box-shadow: 0 8px 20px -10px rgb(var(--cr) / .9);
 }
-.dm-heat.is-peak b { color: var(--on-heat); }
 .dm-heat.is-peak::before {
   content: ''; position: absolute; inset: 0; border-radius: inherit;
   padding: 2px; pointer-events: none; z-index: 1;
-  /* 整圈先给一条淡的分类色边（常驻，截图随便哪一帧都看得见），
-     再让一个亮斑在上面跑 —— 纯透明跑马灯只在一小段角度可见，扫一眼常以为没动 */
-  background: conic-gradient(from var(--spin),
-    rgb(var(--cr) / .55) 0deg, rgb(var(--cr) / .55) 148deg,
-    var(--cg) 198deg, color-mix(in srgb, var(--cg) 32%, #fff) 234deg,
-    var(--cg) 268deg, rgb(var(--cr) / .55) 318deg, rgb(var(--cr) / .55) 360deg);
+  /* 格子只有 46px 高，月历「今天」那格是它两倍多 —— 光带照原样搬过来太窄，
+     2px 的环上只剩一截看不清的白，看着就是个静态白框。所以把亮核摊宽到 70°，
+     前后各留 30° 的过渡：转起来是一段明显的高光在绕，而不是满圈发白。
+     光带一律走白：峰值块铺的就是分类原色，浅色主题下白是最亮的一档；
+     暗色主题里块本身是亮的，用深墨画环会变成一圈黑描边（试过），白反而还是高光。 */
+  background: conic-gradient(from var(--beam-a, 0deg),
+    rgb(255 255 255 / .10) 0deg,
+    rgb(255 255 255 / .28) 46deg,
+    #ffffff 78deg,
+    rgb(255 255 255 / .28) 110deg,
+    rgb(255 255 255 / .10) 146deg,
+    rgb(255 255 255 / .10) 180deg,
+    rgb(255 255 255 / .28) 226deg,
+    #ffffff 258deg,
+    rgb(255 255 255 / .28) 290deg,
+    rgb(255 255 255 / .10) 326deg,
+    rgb(255 255 255 / .10) 360deg);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   mask-composite: exclude;
-  animation: heatSpin 3.2s linear infinite;
-}
-@keyframes heatSpin { to { --spin: 360deg; } }
-/* 最贵那一格左上角一颗点：色块深到一定程度，光靠「比深浅」不如给个记号 */
-.dm-heat.is-peak::after {
-  content: ''; position: absolute; left: 6px; top: 6px; z-index: 2;
-  width: 5px; height: 5px; border-radius: 50%; background: var(--on-heat); opacity: .8;
+  animation: beamSpin 3.4s linear infinite;
+  will-change: --beam-a;
 }
 .dm-table tbody tr:hover .dm-heat { filter: saturate(1.1) brightness(1.03); }
-/* 点一个格子的反馈：先弹一下，同时一圈同色涟漪扩散出去。
-   连点同一格也要能重播，JS 那边是「摘类 → 强制重排 → 加类」。 */
-.dm-heat.is-bump { animation: heatBump .42s cubic-bezier(.22,1,.36,1), heatRipple .6s ease-out; }
-@keyframes heatBump {
-  0% { transform: scale(1); }
-  32% { transform: scale(1.07); }
-  100% { transform: scale(1); }
-}
-@keyframes heatRipple {
-  0% { box-shadow: 0 0 0 0 rgb(var(--cr) / .55); }
-  100% { box-shadow: 0 0 0 13px rgb(var(--cr) / 0); }
-}
+/* 这块能点开：抬一像素 + 落一点同色阴影，按下再收一下 */
+.dm-heat:hover { transform: translateY(-1px); }
+.dm-heat:active { transform: scale(.972); }
 @media (prefers-reduced-motion: reduce) {
-  .dm-heat.is-peak::before { animation: none; }
-  .dm-heat.is-bump { animation: none; }
+  .dm-heat.is-peak::before { animation: none; opacity: .72; }
+  .dm-heat:hover, .dm-heat:active { transform: none; }
 }
 .dm-dash { display: block; text-align: center; color: var(--muted); opacity: .7; font-size: var(--fs-sm); }
 .dm-table .dm-total { background: var(--surface-2); font-weight: 700; }
@@ -4246,19 +4246,6 @@ html[data-theme="dark"] .card:hover { border-color: color-mix(in srgb, var(--pri
 .dm-table tr.is-on .dm-heat, .dm-table td.is-on .dm-heat {
   outline: 1.5px solid var(--primary); outline-offset: -1.5px;
 }
-/* 选中单个格子（v1.15.7）：同行同列留七成、其它压到三成，选中那格描一圈分类色。
-   这样既看得出它在自己分类里排第几，也看得出它在这个月的支出里占多少 ——
-   行/列高亮同一时刻只会有一套，点格子会先把行、列那套清掉。
-   这些选择器比 hover 那条（0,3,2）更长，否则 hover 一来就把压暗顶掉了。 */
-.chart-donut.has-sel .dm-table tbody tr .dm-heat { opacity: .28; filter: saturate(.45); }
-.chart-donut.has-sel .dm-table tbody tr .dm-cell.is-selrow .dm-heat,
-.chart-donut.has-sel .dm-table tbody tr .dm-cell.is-selcol .dm-heat { opacity: .66; filter: none; }
-.chart-donut.has-sel .dm-table tbody tr .dm-cell.is-selcell .dm-heat {
-  opacity: 1; filter: none;
-  box-shadow: 0 0 0 2px var(--cg), 0 10px 22px -10px rgb(var(--cr) / .9);
-}
-/* 选中状态里其它峰值块的光别再转：六个跑马灯同屏既抢眼睛也白烧 GPU */
-.chart-donut.has-sel .dm-heat.is-peak::before { animation: none; opacity: .3; }
 
 /* ==================================================================
    v1.15.0 · 支出构成的月份条 + 体重的「明细 / 月度」

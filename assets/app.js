@@ -10,7 +10,7 @@
 
   /* 资源版本：本地静态页每次发布都得换 URL，否则浏览器会拿 max-age=600
      的旧副本 —— 改了样式/脚本却在页面上看不见，多半就是这一层。 */
-  var ASSET_V = '1.16.0';
+  var ASSET_V = '1.16.1';
 
   /* ---------------- 常量 ----------------
      SEED / 年份不再是脚本加载时就算好的常量：私人数据要等门禁脚本
@@ -329,11 +329,13 @@
     var r = parseColor(c) || [255, 255, 255];
     return (r[0] * .299 + r[1] * .587 + r[2] * .114) / 255;
   }
-  /* ---- 热力色（v1.15.7）------------------------------------------------
-     第一版拿分类原色按 HSL 明度铺梯子，整表发花且深浅看不出来：HSL 的 l 不是亮度。
-     同样 l=55%，黄看着像浅色、青看着像亮色、蓝已经很深 —— 五个色相同一档位根本不齐。
-     改成 OKLab：L 是感知均匀的亮度，色相留着、彩度按热度缩放。
-     这样每行还是分类自己的颜色，但深浅在所有行之间都能直接比。
+  /* ---- 热力色（v1.16.1）------------------------------------------------
+     色块就是筛选条上那颗按钮的颜色，不另造一套：热度 1 时原样返回分类色，
+     往下退只沿 OKLab 的明度轴朝卡片底色走，彩度同步收掉 —— 色相不动，
+     所以一眼认得出「这是餐饮」，深浅只说「这个月在餐饮里排第几」。
+     v1.16.0 曾把明度统一钉在 0.985→0.54 的梯子上（好处是跨行能直接比深浅），
+     但金色压到 0.54 就成了土褐，跟筛选条上的暖金认不出是同一色；
+     用户要「配色跟筛选控件一致」，所以改成锚在分类色本身。
      输出算回 rgb()，不吃 oklch() 的浏览器支持度。 */
   function oklchOf(c) {
     var rgb = parseColor(c) || [128, 128, 128];
@@ -363,25 +365,32 @@
     });
     return rgb;
   }
-  function heatTint(base, r, dark) {
+  function relLum(rgb) {
+    var lin = rgb.map(function (v) { v = v / 255; return v <= .04045 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); });
+    return .2126 * lin[0] + .7152 * lin[1] + .0722 * lin[2];
+  }
+  /* ink = { text: 正文字色, deep: 撞色字（浅色主题白、暗色主题深墨） }
+     字色不看明度看对比度：黄和青在同一个 L 上的实际亮度差得远，
+     用 L 判会把金色块当成浅底，深字糊在上面读不出来。 */
+  function heatTint(base, r, dark, ink) {
     var o = oklchOf(base);
-    /* 用比例本身、不再压指数：加了 gamma 之后 0.4 和 1.0 落在同一档，整行看着一样深 */
     var t = Math.max(0, Math.min(1, r || 0));
-    /* 亮色：L 0.985（几乎白）→ 0.54（深而仍带色相）；暗色反向 0.28 → 0.80，越亮越贵 */
-    var L = dark ? .28 + .52 * t : .985 - .445 * t;
-    /* 彩度走 t^1.25 的曲线：低值几乎不着色（米白），值越高越显出分类自己的颜色。
-       不这么做的话，黄这类本身明度就高的色相，低值块也一片饱和黄，整行糊成一档。 */
-    var C = Math.min(dark ? .15 : .16, o.C * (.06 + .98 * Math.pow(t, 1.25)));
+    /* 热度 0 就贴着卡片底色：浅色 0.985（米白）、暗色 0.30（深灰） */
+    var floorL = dark ? .30 : .985;
+    /* 明度走 t^.85（低值退得更快，「有一点」和「几乎没有」分得开），
+       彩度不能跟着一起砍 —— 金色本身的彩度就只有 0.14，砍到三成整行就一片米黄，
+       所以底数留 0.22：中段仍然看得出是金、是紫、是蓝，只有最淡那几格接近底色。 */
+    var L = floorL + (o.L - floorL) * Math.pow(t, .85);
+    var C = o.C * (.22 + .78 * Math.pow(t, .85));
     var fill = oklchToRgb(L, C, o.H);
-    var glow = oklchToRgb(Math.min(.96, L + (dark ? .13 : .20)), Math.min(.2, C * 1.06), o.H);
-    /* 白字还是深字，不看 L 看实际相对亮度：黄和青在同一个 L 上的亮度差点很远，
-       用 L 判会把深黄块判成浅底，深色数字糊在褐色上。0.30 以下才给白字。 */
-    var lin = fill.map(function (v) { v = v / 255; return v <= .04045 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); });
-    var lum = .2126 * lin[0] + .7152 * lin[1] + .0722 * lin[2];
+    var lum = relLum(fill);
+    var lText = relLum(parseColor(ink.text) || [26, 36, 51]);
+    var lDeep = relLum(parseColor(ink.deep) || [255, 255, 255]);
+    var cText = (Math.max(lum, lText) + .05) / (Math.min(lum, lText) + .05);
+    var cDeep = (Math.max(lum, lDeep) + .05) / (Math.min(lum, lDeep) + .05);
     return {
       fill: 'rgb(' + fill.join(',') + ')',
-      glow: 'rgb(' + glow.join(',') + ')',
-      deep: dark ? lum > .22 : lum < .30
+      deep: cDeep > cText
     };
   }
   function gradV(top, bottom) {
@@ -2275,14 +2284,13 @@
     });
   }
 
-  /* 支出构成 · 月度 / 年度热力矩阵（v1.16.0）：行是分类，列是月份或年份。
+  /* 支出构成 · 月度 / 年度热力矩阵（v1.16.1）：行是分类，列是月份或年份。
      月度档读「这一年每个月花了多少」；年份切到「全部」时列换成有记录的年份，
      读「这几年各分类怎么变」—— 两种读法共用同一张表，只是列的口径不同。
-     每格一个色块：底色是这一行分类自己的颜色，深浅 = 该格 ÷ 本分类最贵那个月。
-     色相跟分类、明度跟热度，两条通道各管一件事（v1.15.6 曾经整表只用支出绿，
-     靠深浅一个维度说话；v1.16.0 用户要求「跟分类配色一致」，于是用 OKLab 把
-     五个色相的亮度拉齐，见 heatTint —— 不然黄和青在同一档位根本不是一个深度）。
-     最贵那月铺最深色 + 白点 + 一圈分类色的绕边流光；点任意一格可单独看它。
+     每格一个色块：底色就是筛选条上那颗按钮的颜色（同一份 --cat-* 令牌），
+     深浅 = 该格 ÷ 本分类最贵那个月，热度 1 原样是分类色，见 heatTint。
+     最贵那月铺原色 + 一圈白色绕边流光（照抄月历「今天」那两条对跑的光带）；
+     点任意一格 = 跳到「账单」里那个月、那个分类。
      金额一律写全（¥12,345），不做 1.5k / 1.4万 缩写。 */
   function renderDonutMonths(p, el) {
     var byYear = state.donutYear === 'all';
@@ -2332,11 +2340,10 @@
     var fullLabels = cols.map(function (m) {
       return byYear ? m + ' 年' : state.donutYear + ' 年 ' + Number(m.slice(5)) + ' 月';
     });
-    /* 热力矩阵：每格一个色块，深浅 = 该格 ÷ 本分类最贵那一个月；
-       最贵那月铺最深那档、左上角一颗点、一圈绕边流光 —— 一行里最深的那个块
-       就是「单项消费最高的月」，不用读数字也能定位。色条与百分比一并撤掉：
-       一张表只讲一件事，谁在哪个月最烫。数字仍写全，tooltip 里补占比。
-       格子挂了 data-mi / data-cat，点它能单独选中（见下面那组 has-sel 逻辑）。 */
+    /* 热力矩阵：每格一个色块，底色＝筛选条上该分类的颜色，深浅 = 该格 ÷ 本分类最贵那一个月；
+       最贵那月铺原色、绕一圈流光 —— 一行里最饱和的那个块就是「单项消费最高的月」，
+       不用读数字也能定位。色条与百分比一并撤掉：一张表只讲一件事，谁在哪个月最烫。
+       数字仍写全，tooltip 里补占比。格子挂了 data-mi / data-cat，点一下就下钻到该月该类。 */
     var rowMax = {}, rowFlat = {};
     cats.forEach(function (c) {
       var vs = cols.map(function (m) { return inRange[m][c] || 0; }).filter(function (v) { return v > 0; });
@@ -2347,19 +2354,21 @@
       rowFlat[c] = vs.length > 1 && hi === lo;
     });
     var dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    /* 撞色字：浅色主题白、暗色主题深墨（跟 --on-heat 同一套口径） */
+    var ink = { text: p.text, deep: dark ? '#052018' : '#ffffff' };
     function heatTd(v, c, k) {
       if (!v) return '<td class="dm-cell"><span class="dm-dash">·</span></td>';
       var r = rowMax[c] ? v / rowMax[c] : 0;
       var peak = !rowFlat[c] && v === rowMax[c];
-      /* 底色跟分类走，深浅跟热度走（见 heatTint） */
-      var tint = heatTint(colors[idx[c]], r, dark);
+      /* 底色就是筛选条上那颗按钮的颜色，深浅跟热度走（见 heatTint） */
+      var tint = heatTint(colors[idx[c]], r, dark, ink);
       var rgb = parseColor(colors[idx[c]]) || [128, 128, 128];
-      return '<td class="dm-cell" data-mi="' + k + '" data-cat="' + esc(c) + '">' +
+      return '<td class="dm-cell">' +
         '<div class="dm-heat' + (peak ? ' is-peak' : '') + (tint.deep ? ' is-deep' : '') +
         '" data-mi="' + k + '" data-cat="' + esc(c) + '"' +
-        ' style="--cc:' + tint.fill + ';--cg:' + tint.glow + ';--cr:' + rgb.join(' ') + '"' +
+        ' style="--cc:' + tint.fill + ';--cr:' + rgb.join(' ') + '"' +
         ' title="' + fullLabels[k] + ' · ' + c + ' ¥' + fmtNum(v) +
-        ' · 占当月 ' + pctText(colTotals[k] ? v / colTotals[k] * 100 : 0) + '">' +
+        ' · 占当月 ' + pctText(colTotals[k] ? v / colTotals[k] * 100 : 0) + ' · 点开看这一类">' +
         '<b>' + fmtNum(v) + '</b></div></td>';
     }
     /* 合计列 / 合计行不进热力尺（它们不是「某个月」），只给淡底和数字 */
@@ -2398,72 +2407,39 @@
     });
     h += sumTd(grand, 100) + '</tr></tfoot></table></div>';
     el.innerHTML = h;
-    /* 重画就要把上一轮的「选中某格」丢掉：新 DOM 里没有 is-selcell 了，
-       容器上的 has-sel 却还留着，结果整表被压到 28% —— 换年份再切回来就全淡。 */
-    el.classList.remove('has-sel');
 
     var sub = $('donutSub');
     function defaultSub() {
       if (sub) sub.textContent = byYear
-        ? '一行一个分类 · 一列一年 · 金额单位元 · 点一堵块看详情'
-        : '一行一个分类 · 一列一个月 · 金额单位元 · 点一堵块看详情';
+        ? '一行一个分类 · 一列一年 · 金额单位元 · 点一格看该年这一类'
+        : '一行一个分类 · 一列一个月 · 金额单位元 · 点一格看该月这一类';
     }
     function clearOn() {
       Array.prototype.forEach.call(el.querySelectorAll('.is-on'), function (n) { n.classList.remove('is-on'); });
     }
-    /* 单元格选中（v1.15.7）：点一个色块 → 同行同列留亮、其它压暗、
-       副标题读该格详情；再点一次同一格取消。与行/列高亮互斥，
-       否则三套高亮叠在一起就不知道在看哪个了。 */
-    var selK = -1, selC = '';
-    function clearSel() {
-      selK = -1; selC = '';
-      el.classList.remove('has-sel');
-      Array.prototype.forEach.call(el.querySelectorAll('.is-selcell, .is-selrow, .is-selcol'), function (n) {
-        n.classList.remove('is-selcell'); n.classList.remove('is-selrow'); n.classList.remove('is-selcol');
-      });
-    }
-    function paintSel(k, c) {
-      el.classList.add('has-sel');
-      Array.prototype.forEach.call(el.querySelectorAll('tbody td.dm-cell[data-mi]'), function (td) {
-        var sameRow = td.getAttribute('data-cat') === c;
-        var sameCol = Number(td.getAttribute('data-mi')) === k;
-        if (sameRow && sameCol) td.classList.add('is-selcell');
-        else if (sameRow) td.classList.add('is-selrow');
-        else if (sameCol) td.classList.add('is-selcol');
-      });
-    }
+    /* 点一个色块 = 直接下钻（v1.16.1）：跳到「账单」里那个月、那个分类。
+       上一版是留在原地把该格选中、其它压暗，读完还得再点一次取消；
+       用户要的是往下走，不是原地看。年档（列＝年份）落到那一整年。
+       跨视图跳转由 jumpToDetail 统一收口：筛选条、粒度、日历都会跟着同步。 */
     Array.prototype.forEach.call(el.querySelectorAll('.dm-heat[data-mi]'), function (bx) {
       bx.addEventListener('click', function (ev) {
-        /* 不停止冒泡的话，点一格会连整行一起亮 */
+        /* 不拦的话点一格会连整行一起亮 */
         ev.stopPropagation();
-        var k = Number(bx.getAttribute('data-mi'));
         var c = bx.getAttribute('data-cat');
-        if (selK === k && selC === c) { clearSel(); clearOn(); defaultSub(); return; }
-        clearOn();
-        selK = k; selC = c;
-        paintSel(k, c);
-        /* 弹一下 + 一圈从格子扩散出去的涟漪；先移除再强制重排，
-           连点同一格也能重播（否则类名没变，动画不会重跑） */
-        bx.classList.remove('is-bump');
-        void bx.offsetWidth;
-        bx.classList.add('is-bump');
-        var v = inRange[cols[k]][c] || 0;
-        var pk = 0;
-        cols.forEach(function (m, kk) {
-          if ((inRange[m][c] || 0) > (inRange[cols[pk]][c] || 0)) pk = kk;
-        });
-        if (!sub) return;
-        sub.textContent = fullLabels[k] + ' · ' + c + ' ¥' + fmtNum(v) +
-          ' · 占当月 ' + pctText(colTotals[k] ? v / colTotals[k] * 100 : 0) +
-          (pk === k && !rowFlat[c]
-            ? ' · 本分类最贵的一个月'
-            : ' · 本分类最贵在 ' + labels[pk] + ' ¥' + fmtNum(inRange[cols[pk]][c] || 0));
+        var m = cols[Number(bx.getAttribute('data-mi'))];
+        if (!c || !m) return;
+        if (byYear) {
+          jumpToDetail({ reset: true, category: c, scale: 'year', year: Number(m), month: 1 });
+        } else {
+          jumpToDetail({ reset: true, category: c, scale: 'month', year: state.donutYear, month: Number(m.slice(5)) });
+        }
       });
     });
+
     Array.prototype.forEach.call(el.querySelectorAll('tr[data-cat]'), function (row) {
       row.addEventListener('click', function () {
         var c = row.getAttribute('data-cat');
-        clearOn(); clearSel();
+        clearOn();
         row.classList.add('is-on');
         /* 行内最贵那一列 —— 和实色块同一个判定，文案和视觉必须指同一格 */
         var pk = 0;
@@ -2479,7 +2455,7 @@
     Array.prototype.forEach.call(el.querySelectorAll('th.dm-m, th.dm-sp'), function (th) {
       th.addEventListener('click', function () {
         var k = Number(th.getAttribute('data-mi'));
-        clearOn(); clearSel();
+        clearOn();
         /* 表头两行（列名 + 迷你柱）一起亮，再给整列格子打标 */
         Array.prototype.forEach.call(el.querySelectorAll('thead th[data-mi="' + k + '"]'), function (n) {
           n.classList.add('is-on');
