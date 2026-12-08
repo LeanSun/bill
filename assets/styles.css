@@ -4045,6 +4045,67 @@ html[data-theme="dark"] .card:hover { border-color: color-mix(in srgb, var(--pri
   .donut-head > .donut-mode.seg button { padding-left: 7px; padding-right: 7px; font-size: var(--fs-2xs); }
 }
 
+/* ---- 支出构成 · 月度列表（v1.15.3） ----------------------------------
+   行=分类、列=月份的一张交叉表。卡片只有三百来像素宽，12 个月放不下，
+   所以表格自己横向滚、分类列钉在左边，表头钉在上面。
+   格子两行：上金额、下占当月的比例；没花钱的留一个点。 */
+.chart-donut .dm-wrap {
+  width: 100%; height: 100%; min-height: 0;
+  overflow: auto; overscroll-behavior: contain;
+  scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent;
+}
+.chart-donut .dm-wrap::-webkit-scrollbar { width: 5px; height: 5px; }
+.chart-donut .dm-wrap::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 3px; }
+.dm-table {
+  border-collapse: separate; border-spacing: 0;
+  width: max-content; min-width: 100%;
+  font-size: var(--fs-3xs); font-variant-numeric: tabular-nums;
+}
+.dm-table th, .dm-table td {
+  padding: 2px 4px; text-align: right; white-space: nowrap;
+  border-bottom: 1px solid var(--border);
+}
+.dm-table thead th {
+  position: sticky; top: 0; z-index: 3;
+  background: var(--surface); color: var(--muted);
+  font-size: var(--fs-3xs); font-weight: 700; line-height: 1.2;
+  border-bottom: 1px solid var(--border-strong);
+  cursor: pointer; user-select: none;
+}
+.dm-table thead th:hover { color: var(--primary); }
+.dm-table .dm-corner {
+  position: sticky; left: 0; top: 0; z-index: 5;
+  text-align: left; cursor: default; color: var(--text-2);
+}
+.dm-table .dm-cat {
+  position: sticky; left: 0; z-index: 2;
+  background: var(--surface); text-align: left;
+  font-weight: 700; color: var(--text-2); cursor: pointer;
+}
+.dm-table tbody tr:hover .dm-cat { color: var(--primary); }
+.dm-dot {
+  display: inline-block; width: 6px; height: 6px; margin-right: 5px;
+  border-radius: 50%; background: var(--dot); vertical-align: 1px;
+}
+.dm-table td { color: var(--text-2); cursor: default; }
+.dm-table td b { display: block; font-size: var(--fs-3xs); font-weight: 700; line-height: 1.2; }
+.dm-table td i {
+  display: block; font-style: normal; font-size: 9px; line-height: 1.15;
+  color: var(--muted);
+}
+.dm-dash { color: var(--border-strong); font-size: var(--fs-xs); }
+.dm-table .dm-total { background: var(--surface-2); font-weight: 700; }
+.dm-table thead .dm-total { z-index: 4; background: var(--surface-2); cursor: default; }
+.dm-table tfoot th, .dm-table tfoot td {
+  background: var(--surface-2); border-top: 1px solid var(--border-strong);
+  border-bottom: 0; font-weight: 700; color: var(--text-2);
+}
+.dm-table tfoot .dm-cat { text-align: left; cursor: default; }
+/* 选中的行 / 列：淡主色底，不用重边框 */
+.dm-table tr.is-on .dm-cat, .dm-table tr.is-on td { background: var(--primary-soft); }
+.dm-table thead th.is-on, .dm-table td.is-on { background: var(--primary-soft); }
+.dm-table tr.is-on td b, .dm-table td.is-on b { color: var(--primary); }
+
 /* ==================================================================
    v1.15.0 · 支出构成的月份条 + 体重的「明细 / 月度」
    ----------------------------------------------------------------
