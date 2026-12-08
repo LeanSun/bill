@@ -10,7 +10,7 @@
 
   /* 资源版本：本地静态页每次发布都得换 URL，否则浏览器会拿 max-age=600
      的旧副本 —— 改了样式/脚本却在页面上看不见，多半就是这一层。 */
-  var ASSET_V = '1.15.3';
+  var ASSET_V = '1.15.4';
 
   /* ---------------- 常量 ----------------
      SEED / 年份不再是脚本加载时就算好的常量：私人数据要等门禁脚本
@@ -2200,7 +2200,7 @@
     });
   }
 
-  /* 支出构成 · 月度列表（v1.15.3）：行是分类、列是月份的一张交叉表。
+  /* 支出构成 · 月度列表（v1.15.4）：行是分类、列是月份的一张交叉表。
      用户要的是「列表」不是图：顺着一行看某个分类 12 个月怎么花，
      顺着一列看某个月几个分类各花多少、各占多少。
      格子两行 —— 上金额（1.2k），下这个分类占当月的百分比（32%）。
@@ -2254,37 +2254,68 @@
     var fullLabels = months.map(function (m) {
       return state.donutYear === 'all' ? m : state.donutYear + ' 年 ' + Number(m.slice(5)) + ' 月';
     });
+    /* v1.15.4：格子不再只有数字。每格三行 —— 金额（放大到 16px）、
+       一条按「该格 ÷ 全表最大单格」定长的分类色条、占比文字。
+       整张表因此像一张矩阵图：横着看某分类一年怎么起伏，竖着看某月谁最贵，
+       扫条形长度就知道钱压在哪一格里。 */
+    var maxCell = 0;
+    cats.forEach(function (c) {
+      months.forEach(function (m) {
+        var v = inRange[m][c] || 0;
+        if (v > maxCell) maxCell = v;
+      });
+    });
     /* 没花钱的格子留一个点，不写 0 —— 一眼能扫出断档 */
-    function cell(v, pct) {
-      return v ? '<b>' + fmtAxis(v) + '</b><i>' + pctText(pct) + '</i>' : '<span class="dm-dash">·</span>';
+    function cell(v, pct, color) {
+      if (!v) return '<span class="dm-dash">·</span>';
+      var w = maxCell ? Math.max(4, Math.round(v / maxCell * 100)) : 0;
+      return '<b>' + fmtAxis(v) + '</b>' +
+        '<span class="dm-bar"><i style="width:' + w + '%;--bc:' + (color || 'var(--primary)') + '"></i></span>' +
+        '<em>' + pctText(pct) + '</em>';
     }
-    var h = '<div class="dm-wrap"><table class="dm-table"><thead><tr>' +
-      '<th class="dm-corner">分类</th>' +
+    /* 合计格：条长按「占全年总额」算，和右上角那个总计（100%）用同一把尺，
+       否则合计列会被最大单格的尺度撑成一片满格，读不出谁轻谁重 */
+    function cellSum(v, pct, color) {
+      var w = grand ? Math.max(4, Math.round(v / grand * 100)) : 0;
+      return '<b>' + fmtAxis(v) + '</b>' +
+        '<span class="dm-bar is-sum"><i style="width:' + w + '%;--bc:' + (color || 'var(--primary)') + '"></i></span>' +
+        '<em>' + pctText(pct) + '</em>';
+    }
+    /* 表头第二行：12 根按当月总额定高的迷你柱，与下面每一列严格对齐 ——
+       不读数字也能一眼看出全年哪几个月花得多 */
+    var maxMonth = Math.max.apply(null, monthTotals.concat([1]));
+    var h = '<div class="dm-wrap"><table class="dm-table"><thead><tr class="dm-mon">' +
+      '<th class="dm-corner" rowspan="2">分类</th>' +
       months.map(function (m, k) {
         return '<th class="dm-m" data-mi="' + k + '" title="' + fullLabels[k] +
           ' · 合计 ' + fmtYuan(monthTotals[k]) + '">' + labels[k] + '</th>';
       }).join('') +
-      '<th class="dm-total">合计</th></tr></thead><tbody>';
+      '<th class="dm-total" rowspan="2">合计</th></tr><tr class="dm-barhead">' +
+      monthTotals.map(function (t, k) {
+        return '<th class="dm-sp" data-mi="' + k + '" title="' + fullLabels[k] +
+          ' · 合计 ' + fmtYuan(t) + '"><span style="height:' +
+          (t ? Math.max(3, Math.round(t / maxMonth * 100)) : 0) + '%"></span></th>';
+      }).join('') + '</tr></thead><tbody>';
     cats.forEach(function (c) {
       h += '<tr data-cat="' + esc(c) + '"><th class="dm-cat"><span class="dm-dot" style="--dot:' +
         colors[idx[c]] + '"></span>' + esc(c) + '</th>';
       months.forEach(function (m, k) {
         var v = inRange[m][c] || 0;
-        h += '<td>' + cell(v, monthTotals[k] ? v / monthTotals[k] * 100 : 0) + '</td>';
+        h += '<td>' + cell(v, monthTotals[k] ? v / monthTotals[k] * 100 : 0, colors[idx[c]]) + '</td>';
       });
       h += '<td class="dm-total">' +
-        cell(catTotals[c], grand ? catTotals[c] / grand * 100 : 0) + '</td></tr>';
+        cellSum(catTotals[c], grand ? catTotals[c] / grand * 100 : 0, colors[idx[c]]) + '</td></tr>';
     });
     h += '</tbody><tfoot><tr><th class="dm-cat">合计</th>';
     months.forEach(function (m, k) {
-      h += '<td class="dm-total">' + cell(monthTotals[k], 100) + '</td>';
+      h += '<td class="dm-total">' + cellSum(monthTotals[k], grand ? monthTotals[k] / grand * 100 : 0, 'var(--expense)') + '</td>';
     });
-    h += '<td class="dm-total">' + cell(grand, 100) + '</td></tr></tfoot></table></div>';
+    h += '<td class="dm-total">' + cellSum(grand, 100, 'var(--expense)') + '</td></tr></tfoot></table></div>';
     el.innerHTML = h;
 
     var sub = $('donutSub');
     function defaultSub() {
-      if (sub) sub.textContent = '一行一个分类 · 一列一个月 · 格里上金额下占比';
+      if (sub) sub.textContent = '一行＝一个分类 · 一列＝一个月 · 条长按全年最大单格算';
     }
     function clearOn() {
       Array.prototype.forEach.call(el.querySelectorAll('.is-on'), function (n) { n.classList.remove('is-on'); });
@@ -2298,11 +2329,14 @@
           ' · 月均 ' + fmtAxis(catTotals[c] / 12);
       });
     });
-    Array.prototype.forEach.call(el.querySelectorAll('th.dm-m'), function (th) {
+    Array.prototype.forEach.call(el.querySelectorAll('th.dm-m, th.dm-sp'), function (th) {
       th.addEventListener('click', function () {
         var k = Number(th.getAttribute('data-mi'));
         clearOn();
-        th.classList.add('is-on');
+        /* 表头两行（月份名 + 迷你柱）一起亮，再给整列格子打标 */
+        Array.prototype.forEach.call(el.querySelectorAll('thead th[data-mi="' + k + '"]'), function (n) {
+          n.classList.add('is-on');
+        });
         /* 整列一起亮：给每行同下标的格子打标 */
         Array.prototype.forEach.call(el.querySelectorAll('tbody tr'), function (row) {
           var td = row.children[k + 1];
@@ -2399,6 +2433,9 @@
       if (old) { old.dispose(); delete charts['chartDonut']; }
     } catch (e) { /* 还没建过实例 */ }
     el.classList.toggle('is-percent', state.donutMode === 'percent');
+    /* v1.15.4：手机端 .chart 被钉死 270px，月度交叉表塞不进去 —— 给它一个标记，
+       让窄屏样式单独把这张卡放高 */
+    el.classList.toggle('is-months', state.donutMode === 'month');
     /* 副标题跟着口径走，别让人以为还在看排行榜 */
     var subEl = $('donutSub');
     if (subEl) subEl.textContent =
@@ -8593,9 +8630,9 @@
       kpi: [12, 3], calheat: [12, 7],
       /* v1.12.12：每行跨度之和必须正好 12，否则 dense 流会在行尾留半格空洞。
          行 1 = 趋势 8 + (构成 4 / 结余 4 上下叠)；行 2 = 4+4+4；行 3 = 走势整行。
-         v1.15.3：构成改成 12 个月交叉表（5 行分类 + 表头 + 合计），5 行高度不够，
-         加到 6 行；结余仍是 4 行，两者叠 10 行，dense 流会把下一排补上。 */
-      trend: [8, 9], donut: [4, 6], balance: [4, 4],
+         v1.15.4：构成改成整行（12 列）× 11 行的月度交叉表 —— 12 个月一次看全，
+         每格塞得下 16px 金额 + 色条 + 占比；结余仍是 4 行，dense 流会自动补排。 */
+      trend: [8, 9], donut: [12, 11], balance: [4, 4],
       /* v1.15.1：体重图从柱子换成折线 + 面积后，6 行只剩 214px 画布，
          折线的起落被压平；加到 7 行，多出 58px，线条才舒展开。 */
       priciest: [4, 6], weight: [4, 7], top: [4, 6],
@@ -8656,14 +8693,18 @@
   }
   function applyLayout(L) {
     if (!ovGrid || !validLayout(L)) return;
-    /* v1.15.1：旧布局里体重卡还是默认 6 行时，升到 7 行给折线让出高度；
-       v1.15.3：构成卡默认 5 行 → 6 行，放得下 12 个月交叉表的合计行。
+    /* v1.15.1：旧布局里体重卡还是默认 6 行时，升到 7 行给折线让出高度。
        用户自己拖过高度的原样保留，云同步下来的布局也走这一条。 */
     if (L.spans && Array.isArray(L.spans.weight) && Number(L.spans.weight[1]) === 6) {
       L.spans.weight = [Number(L.spans.weight[0]) || 4, 7];
     }
-    if (L.spans && Array.isArray(L.spans.donut) && Number(L.spans.donut[1]) === 5) {
-      L.spans.donut = [Number(L.spans.donut[0]) || 4, 6];
+    /* v1.15.4：构成卡从 4×6 长到整行 12×9 —— 月度交叉表要一次看全 12 个月，
+       每格还得塞得下 16px 的金额 + 色条 + 占比，4 列宽只能横滚着找月份。
+       只迁移「还是旧默认尺寸」的布局，用户自己拖过的宽度 / 高度原样保留。 */
+    if (L.spans && Array.isArray(L.spans.donut) &&
+      Number(L.spans.donut[0]) === 4 &&
+      (Number(L.spans.donut[1]) === 5 || Number(L.spans.donut[1]) === 6)) {
+      L.spans.donut = [12, 11];
     }
     var byId = {}, i;
     Array.prototype.forEach.call(ovGrid.children, function (el) {

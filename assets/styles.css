@@ -1609,6 +1609,8 @@ body.is-ov-dragging { user-select: none; cursor: grabbing; }
   .ov-grid { display: flex; flex-direction: column; gap: 14px; }
   .ov-grid > .ov-panel { width: 100%; }
   .ov-grid > .chart-card > .chart { flex: 0 0 auto; height: 270px !important; }
+  /* 月度交叉表在窄屏要一次装下 7 行，270px 只露得出一半 */
+  .ov-grid > .chart-card > .chart.chart-donut.is-months { height: 620px !important; }
   .ov-grid > .chart-card > .chart.chart-calendar { height: 300px !important; }
 }
 
@@ -4045,62 +4047,100 @@ html[data-theme="dark"] .card:hover { border-color: color-mix(in srgb, var(--pri
   .donut-head > .donut-mode.seg button { padding-left: 7px; padding-right: 7px; font-size: var(--fs-2xs); }
 }
 
-/* ---- 支出构成 · 月度列表（v1.15.3） ----------------------------------
-   行=分类、列=月份的一张交叉表。卡片只有三百来像素宽，12 个月放不下，
-   所以表格自己横向滚、分类列钉在左边，表头钉在上面。
-   格子两行：上金额、下占当月的比例；没花钱的留一个点。 */
+/* ---- 支出构成 · 月度列表（v1.15.4） ----------------------------------
+   同一张交叉表，换成「表格 + 图」的读法：
+   · 表头多一行 —— 12 根按当月总额定高的迷你柱，与下面每列严格对齐；
+   · 每格三行 —— 金额（16px）、一条分类色条（长度＝该格 ÷ 全表最大单格）、占比；
+   · 合计列 / 合计行另用一把尺（占全年总额），条更淡，不跟数据格抢眼。
+   卡片默认整行宽（12 列）× 9 行，12 个月一次看全，不必横向滚着找月份。 */
 .chart-donut .dm-wrap {
   width: 100%; height: 100%; min-height: 0;
   overflow: auto; overscroll-behavior: contain;
   scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent;
 }
-.chart-donut .dm-wrap::-webkit-scrollbar { width: 5px; height: 5px; }
-.chart-donut .dm-wrap::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 3px; }
+.chart-donut .dm-wrap::-webkit-scrollbar { width: 6px; height: 6px; }
+.chart-donut .dm-wrap::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 4px; }
 .dm-table {
   border-collapse: separate; border-spacing: 0;
-  width: max-content; min-width: 100%;
-  font-size: var(--fs-3xs); font-variant-numeric: tabular-nums;
+  width: 100%; height: 100%; min-width: 620px; table-layout: fixed;
+  font-size: var(--fs-xs); font-variant-numeric: tabular-nums;
 }
 .dm-table th, .dm-table td {
-  padding: 2px 4px; text-align: right; white-space: nowrap;
+  padding: 7px 8px; text-align: right; white-space: nowrap;
   border-bottom: 1px solid var(--border);
 }
-.dm-table thead th {
-  position: sticky; top: 0; z-index: 3;
-  background: var(--surface); color: var(--muted);
-  font-size: var(--fs-3xs); font-weight: 700; line-height: 1.2;
-  border-bottom: 1px solid var(--border-strong);
-  cursor: pointer; user-select: none;
-}
-.dm-table thead th:hover { color: var(--primary); }
 .dm-table .dm-corner {
-  position: sticky; left: 0; top: 0; z-index: 5;
-  text-align: left; cursor: default; color: var(--text-2);
+  width: 96px; position: sticky; left: 0; z-index: 5;
+  background: var(--surface); text-align: left;
+  cursor: default; color: var(--muted);
+  font-size: var(--fs-2xs); font-weight: 700;
 }
+.dm-table thead th {
+  background: var(--surface); color: var(--muted);
+  font-weight: 700; line-height: 1.2;
+  border-bottom: 0; cursor: pointer; user-select: none;
+}
+.dm-table thead tr.dm-mon th { padding-top: 4px; padding-bottom: 1px; }
+.dm-table thead .dm-m { font-size: var(--fs-sm); color: var(--text-2); }
+.dm-table thead th:hover { color: var(--primary); }
+.dm-table thead .dm-total {
+  z-index: 4; background: var(--surface-2);
+  cursor: default; vertical-align: middle;
+}
+/* 表头里的 12 根小柱：只占格子一半宽，柱高＝当月总额 ÷ 最贵那个月 */
+.dm-table thead tr.dm-barhead th {
+  height: 54px; padding: 0 8px 6px; vertical-align: bottom;
+  border-bottom: 1px solid var(--border-strong);
+}
+.dm-table thead tr.dm-barhead th span {
+  display: block; width: 64%; margin: 0 auto;
+  border-radius: 3px 3px 1px 1px;
+  background: linear-gradient(180deg, var(--expense),
+    color-mix(in srgb, var(--expense) 26%, transparent));
+  transition: filter .2s var(--ease-soft);
+}
+.dm-table thead tr.dm-barhead th:hover span { filter: saturate(1.18) brightness(1.06); }
 .dm-table .dm-cat {
   position: sticky; left: 0; z-index: 2;
   background: var(--surface); text-align: left;
-  font-weight: 700; color: var(--text-2); cursor: pointer;
+  font-size: var(--fs-md); font-weight: 700; color: var(--text-2);
+  cursor: pointer; padding-right: 10px;
 }
 .dm-table tbody tr:hover .dm-cat { color: var(--primary); }
 .dm-dot {
-  display: inline-block; width: 6px; height: 6px; margin-right: 5px;
+  display: inline-block; width: 7px; height: 7px; margin-right: 6px;
   border-radius: 50%; background: var(--dot); vertical-align: 1px;
 }
-.dm-table td { color: var(--text-2); cursor: default; }
-.dm-table td b { display: block; font-size: var(--fs-3xs); font-weight: 700; line-height: 1.2; }
-.dm-table td i {
-  display: block; font-style: normal; font-size: 9px; line-height: 1.15;
-  color: var(--muted);
+.dm-table td { color: var(--text-2); cursor: default; vertical-align: middle; }
+.dm-table td b {
+  display: block; font-size: var(--fs-lg); font-weight: 700;
+  line-height: 1.15; letter-spacing: -.01em; color: var(--text);
 }
-.dm-dash { color: var(--border-strong); font-size: var(--fs-xs); }
+.dm-table td .dm-bar {
+  display: block; height: 8px; margin: 6px 0 5px;
+  border-radius: 99px; background: color-mix(in srgb, var(--text-2) 13%, transparent); overflow: hidden;
+}
+.dm-table td .dm-bar i {
+  display: block; height: 100%; border-radius: 99px;
+  background: var(--bc, var(--primary));
+  filter: saturate(1.06) brightness(.96);
+}
+.dm-table td em {
+  display: block; font-style: normal; font-size: var(--fs-xs);
+  line-height: 1.1; color: var(--muted);
+}
+.dm-dash { color: var(--border-strong); font-size: var(--fs-sm); }
 .dm-table .dm-total { background: var(--surface-2); font-weight: 700; }
-.dm-table thead .dm-total { z-index: 4; background: var(--surface-2); cursor: default; }
+.dm-table tbody .dm-total, .dm-table tfoot .dm-total:last-child {
+  border-left: 1px solid var(--border-strong);
+}
+.dm-table .dm-total b { font-size: var(--fs-md); }
+.dm-bar.is-sum i { opacity: .62; box-shadow: none; }
 .dm-table tfoot th, .dm-table tfoot td {
   background: var(--surface-2); border-top: 1px solid var(--border-strong);
   border-bottom: 0; font-weight: 700; color: var(--text-2);
 }
-.dm-table tfoot .dm-cat { text-align: left; cursor: default; }
+.dm-table tfoot .dm-cat { text-align: left; cursor: default; font-size: var(--fs-2xs); }
 /* 选中的行 / 列：淡主色底，不用重边框 */
 .dm-table tr.is-on .dm-cat, .dm-table tr.is-on td { background: var(--primary-soft); }
 .dm-table thead th.is-on, .dm-table td.is-on { background: var(--primary-soft); }
