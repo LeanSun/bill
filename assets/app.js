@@ -10,7 +10,7 @@
 
   /* 资源版本：本地静态页每次发布都得换 URL，否则浏览器会拿 max-age=600
      的旧副本 —— 改了样式/脚本却在页面上看不见，多半就是这一层。 */
-  var ASSET_V = '1.16.1';
+  var ASSET_V = '1.16.2';
 
   /* ---------------- 常量 ----------------
      SEED / 年份不再是脚本加载时就算好的常量：私人数据要等门禁脚本
@@ -198,6 +198,7 @@
        仅近 12 个月那档有效，年份范围本身就是跟去年同年比。 */
     trendCmp: 'mom',
     ymSum: 'expense',   /* v1.11.4 #14：年历月小计口径 */
+    ymSumAuto: true,   /* v1.16.2：口径自动跟随收支筛选方向；用户点过月小计就置 false */
     calendarYear: Y_LAST,
     filters: { q: '', type: 'all', category: 'all', sub: 'all', weekday: 'all', amount: 'all' },
     editingId: null,
@@ -4938,6 +4939,25 @@
     requestAnimationFrame(fitDaySide);
   }
 
+  /* v1.16.2：把月小计口径同步回分段控件。
+     自动跟随时状态是代码改的，滑块和 is-active 得手动搬一次；
+     同时抹掉 bindSeg 记在 DOM 上的 __segLast，否则下一次点同一档会被当成没变化。 */
+  function paintYmSumSeg() {
+    var el = $('ymSumSeg');
+    if (!el) return;
+    var bs = [].slice.call(el.querySelectorAll('button[data-yms]'));
+    var idx = 0;
+    bs.forEach(function (b, k) {
+      var on = b.getAttribute('data-yms') === state.ymSum;
+      b.classList.toggle('is-active', on);
+      if (on) idx = k;
+    });
+    el.dataset.active = String(idx);
+    el.style.setProperty('--seg-n', String(bs.length || 1));
+    el.style.setProperty('--seg-i', String(idx));
+    el.__segLast = state.ymSum;
+    el.__segDone = state.ymSum;
+  }
   function renderYearBoard(p, board) {
     var box = $('calYearBoard');
     if (!box) return;
@@ -4979,6 +4999,13 @@
       if (!mAvg) return 0;
       var v = heavyMonths[m] || 0;
       return v > mAvg * 1.15 ? v / mAvg : 0;
+    }
+    /* v1.16.2：收支筛选切到「收」时，支出账被筛空：月小计停在「支出」口径只会剩一排「—」。
+       口径跟着筛选方向走；用户自己点过月小计（ymSumAuto=false）就不动他的选择。 */
+    if (state.ymSumAuto !== false) {
+      var autoMode = incomeTint ? 'income' : 'expense';
+      if (state.ymSum !== autoMode) state.ymSum = autoMode;
+      paintYmSumSeg();
     }
     var today = todayStr();
     var html = '';
@@ -7922,9 +7949,11 @@
       var b = e.target.closest ? e.target.closest('.pr-row[data-day]') : null;
       if (b && b.dataset.day) jumpToDay(b.dataset.day);
     });
-    bindSeg($('ymSumSeg'), 'data-yms', function (v) { state.ymSum = v; renderBoard(); });
+    bindSeg($('ymSumSeg'), 'data-yms', function (v) { state.ymSum = v; state.ymSumAuto = false; renderBoard(); });
     bindTrendPeek();
     bindSeg($('typeSeg'), 'data-type', function (v) {
+      /* v1.16.2：筛选方向变了，口径重新跟随，不把旧选择带到新筛选里。 */
+      state.ymSumAuto = true;
       state.filters.type = v;
       if (v === 'income' && state.filters.category !== 'all' && state.filters.category !== '收入') {
         state.filters.category = 'all';
@@ -7936,6 +7965,8 @@
     if (chips) chips.addEventListener('click', function (e) {
       var b = e.target.closest('button[data-cat]');
       if (!b) return;
+      /* v1.16.2：筛选方向变了，口径重新跟随，不把旧选择带到新筛选里。 */
+      state.ymSumAuto = true;
       state.filters.category = b.dataset.cat;
       state.filters.sub = 'all';
       if (state.filters.type === 'income' && b.dataset.cat !== 'all' && b.dataset.cat !== '收入') state.filters.type = 'all';
@@ -7947,6 +7978,8 @@
     if (catBar) catBar.addEventListener('click', function (e) {
       var c = e.target.closest('button[data-cat]');
       if (c) {
+      /* v1.16.2：筛选方向变了，口径重新跟随，不把旧选择带到新筛选里。 */
+      state.ymSumAuto = true;
         state.filters.category = c.dataset.cat;
         state.filters.sub = 'all';
         if (state.filters.type === 'income' && c.dataset.cat !== 'all' && c.dataset.cat !== '收入') state.filters.type = 'all';
