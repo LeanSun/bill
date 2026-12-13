@@ -5166,50 +5166,94 @@ html[data-theme="dark"] .cal-more {
 }
 .de-stats b.is-over { color: var(--danger); }
 .de-stats i { font-size: var(--fs-3xs); font-style: normal; color: var(--muted); }
-.de-often {
+/* v1.17.2：空日子换成「预算余量 + 本月分类构成」两块。
+   预算条上叠两根针：填充是「钱花到哪了」，细针是「日期走到哪了」——
+   针在填充右边 = 花得比时间慢，反之说明这个月超前了。 */
+.de-budget, .de-cats {
   margin-top: 11px; padding: 9px 11px 10px; border-radius: var(--radius-sm);
   background: var(--surface); border: 1px solid var(--border);
 }
-.de-often-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.de-often-top span { font-size: var(--fs-xs); font-weight: 700; color: var(--text); }
-.de-often-top i { font-size: var(--fs-3xs); font-style: normal; color: var(--muted); }
-.de-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.de-chip {
-  display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%;
-  height: var(--ctl-h-sm, 32px); padding: 0 10px 0 9px;
-  border: 1px solid var(--border); border-radius: var(--radius-full, 999px);
-  background: var(--surface); color: var(--text); font-size: var(--fs-xs);
-  cursor: pointer; transition: transform .14s ease, border-color .14s ease, background .14s ease;
+.de-cats { margin-top: 8px; }
+.de-bu-top {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+  font-size: var(--fs-2xs); color: var(--muted);
 }
-.de-chip::before {
-  content: ''; flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%;
-  background: var(--c, var(--primary));
-}
-.de-chip span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.de-chip b {
-  flex: 0 0 auto; font-size: var(--fs-2xs); font-weight: 700;
-  color: color-mix(in srgb, var(--text) 68%, var(--muted));
+.de-bu-top b {
+  font-size: var(--fs-sm); font-weight: 700; color: var(--text);
   font-variant-numeric: tabular-nums;
 }
-.de-chip:hover {
-  transform: translateY(-1px);
-  border-color: color-mix(in srgb, var(--c, var(--primary)) 45%, var(--border));
-  background: color-mix(in srgb, var(--c, var(--primary)) 7%, var(--surface));
+.de-bu-top i { font-style: normal; font-size: var(--fs-3xs); white-space: nowrap; }
+.de-bu-top i.is-over { color: var(--danger); font-weight: 700; }
+.de-bu-track {
+  position: relative; height: 8px; margin: 8px 0 7px; border-radius: 999px;
+  background: color-mix(in srgb, var(--border) 62%, var(--surface-3));
 }
-.de-chip:active { transform: scale(.97); }
-.de-bar i {
-  display: block; align-self: end; justify-self: center;
-  width: 100%; max-width: 30px; min-height: 3px;
-  border-radius: 4px 4px 3px 3px;
-  background: color-mix(in srgb, var(--expense) 30%, var(--surface-3));
-  transition: filter .2s, transform .2s;
+.de-bu-fill {
+  position: absolute; top: 0; bottom: 0; left: 0; width: var(--w, 0%);
+  border-radius: 999px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--expense) 66%, var(--surface)), var(--expense));
+  transition: width .3s ease;
 }
-.de-bar:hover i { filter: brightness(1.08); }
-.de-bar span { font-size: var(--fs-3xs); color: var(--muted); text-align: center; line-height: 1; }
-.de-bar.is-today i {
-  background: linear-gradient(180deg, var(--primary), color-mix(in srgb, var(--primary) 48%, transparent));
+.de-budget.is-over .de-bu-fill {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--danger) 64%, var(--surface)), var(--danger));
 }
-.de-bar.is-today span { color: var(--primary); font-weight: 700; }
+.de-bu-tick {
+  position: absolute; top: -4px; bottom: -4px; left: var(--w, 0%);
+  width: 2px; margin-left: -1px; border-radius: 2px;
+  background: color-mix(in srgb, var(--text) 52%, transparent);
+}
+/* 顶端一个小圆点：一根裸竖线太容易被当成网格线，看见点才知道是「今天走到这」 */
+.de-bu-tick::after {
+  content: ''; position: absolute; left: 50%; top: -2px;
+  width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%;
+  background: inherit;
+}
+.de-bu-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  font-size: var(--fs-3xs); color: var(--muted);
+}
+.de-bu-foot b {
+  font-size: var(--fs-2xs); font-weight: 700;
+  color: color-mix(in srgb, var(--primary) 74%, var(--text));
+  font-variant-numeric: tabular-nums;
+}
+.de-bu-foot b.is-over { color: var(--danger); }
+
+/* 本月分类构成：一根堆叠条看构成，两列图例看金额；点图例下钻到该类明细 */
+.de-cats-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.de-cats-top span { font-size: var(--fs-xs); font-weight: 700; color: var(--text); }
+.de-cats-top i { font-size: var(--fs-3xs); font-style: normal; color: var(--muted); white-space: nowrap; }
+.de-cats-bar {
+  display: flex; gap: 2px; height: 9px; margin: 8px 0 9px;
+  border-radius: 999px; overflow: hidden;
+}
+.de-cats-bar i { flex: 1 1 var(--w, 0%); min-width: 3px; background: var(--c, var(--primary)); }
+.de-cats-bar i:first-child { border-radius: 999px 0 0 999px; }
+.de-cats-bar i:last-child { border-radius: 0 999px 999px 0; }
+.de-cats-legend { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 8px; }
+.de-cl {
+  -webkit-appearance: none; appearance: none;
+  display: flex; align-items: center; gap: 6px; min-width: 0;
+  padding: 3px 5px; margin: 0 -5px; border: 0; border-radius: 6px;
+  background: none; color: var(--text); font: inherit; font-size: var(--fs-3xs);
+  text-align: left; cursor: pointer; transition: background .14s ease;
+}
+.de-cl::before {
+  content: ''; flex: 0 0 auto; width: 6px; height: 6px; border-radius: 2px;
+  background: var(--c, var(--primary));
+}
+.de-cl span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.de-cl b {
+  flex: 0 0 auto; margin-left: auto; font-size: var(--fs-3xs); font-weight: 700;
+  color: color-mix(in srgb, var(--text) 66%, var(--muted));
+  font-variant-numeric: tabular-nums;
+}
+.de-cl:hover { background: color-mix(in srgb, var(--c, var(--primary)) 9%, transparent); }
+.de-cl.is-rest { cursor: default; }
+/* 触屏上 18px 高的图例项太难点，抬到 26px；这一块只在手机上变高十几像素 */
+@media (max-width: 620px) {
+  .de-cl { padding: 5px 6px; }
+}
 /* 结论那一行：空状态里唯一「能立刻拿去做决定」的一句，给它一点颜色 */
 .day-empty .de-hint {
   margin: 11px 0 0; padding: 7px 10px; border-radius: var(--radius-sm); text-align: center;
@@ -5219,7 +5263,8 @@ html[data-theme="dark"] .cal-more {
 }
 html[data-theme="dark"] .day-empty { background: linear-gradient(180deg, var(--surface-2), var(--surface)); }
 html[data-theme="dark"] .de-stats span,
-html[data-theme="dark"] .de-often { background: var(--surface); }
+html[data-theme="dark"] .de-budget,
+html[data-theme="dark"] .de-cats { background: var(--surface); }
 
 /* ==================================================================
    v1.0.97 · 手机端天页压进一屏（只作用于 ≤620px）

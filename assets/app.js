@@ -10,7 +10,7 @@
 
   /* 资源版本：本地静态页每次发布都得换 URL，否则浏览器会拿 max-age=600
      的旧副本 —— 改了样式/脚本却在页面上看不见，多半就是这一层。 */
-  var ASSET_V = '1.17.1';
+  var ASSET_V = '1.17.2';
 
   /* ---------------- 常量 ----------------
      SEED / 年份不再是脚本加载时就算好的常量：私人数据要等门禁脚本
@@ -4864,11 +4864,11 @@
         if (gd >= 0 && (lastGap < 0 || gd < lastGap)) lastGap = gd;
       });
       var gapText = lastGap < 0 ? '还没有记过账' : (lastGap === 0 ? '今天刚记过' : lastGap + ' 天前记过');
-      /* v1.17.1：这块原来是「本月记账节奏」——1 号到月底一天一格、记过的实心。
-         它回答的是「这个月我记了哪些天」，一个月看一次就够了；而一个空日子真正
-         缺的是「把这一笔补上」。换成「常记」：近 120 天里记得最多的几笔，点一下
-         就把类型、内容、分类、金额全填进表单，只剩「保存这笔」一下。
-         节奏的结论没丢 —— 记了几天、最长连着几天，压到最下面那一行字里。 */
+      /* v1.17.2：这块换过三轮。最早是「本月记账节奏」31 格点阵 —— 它回答的是
+         「这个月记了哪些天」，一个月看一次就够；后来试「常记」芯片，又和筛选条
+         下面的「最近」撞了，还抢了右侧表单的活。现在只放两件空日子真正缺的事：
+         还剩多少能花（预算余量），这个月已经花在哪（分类构成）。
+         节奏的结论不丢，压到最下面那一行。 */
       var dim = new Date(dRef.getFullYear(), dRef.getMonth() + 1, 0).getDate();
       var dayHit = {}, hitDays = 0, bestRun = 0, run = 0;
       allRecords().forEach(function (r) {
@@ -4880,67 +4880,94 @@
       for (var dn = 1; dn <= dim; dn++) {
         if (dayHit[dn]) { hitDays++; run++; if (run > bestRun) bestRun = run; } else run = 0;
       }
-      /* 常记按「内容」聚成一条：同一个「午餐」不管 32 还是 35 都是同一件事，
-         金额取最近一次；次数多的排前面，次数一样看谁更近。
-         窗口只取近 120 天 —— 去年的房租早就不作数，不该还占一个位置。 */
-      var cutKey = dateKey(new Date(dRef.getFullYear(), dRef.getMonth(), dRef.getDate() - 120));
-      var oft = [], oftIdx = {};
+      /* 本月分类构成：口径和 mSum 完全一致（支出 / 本月 / 截至查看日），
+         取前六，剩下的并成一条「其他 N 类」。颜色直接用筛选条那套分类色，
+         和统计页的支出构成、日历格子是同一个色。 */
+      var catSum = {}, catTotal = 0;
       allRecords().forEach(function (r) {
-        var note = String(r.note || '').trim();
-        var rk = String(r.date || '');
-        if (!note || !rk || rk > key || rk < cutKey) return;
-        var slot = oftIdx[note];
-        if (!slot) {
-          slot = oftIdx[note] = {
-            note: note, n: 0, last: '', amount: r.amount,
-            type: r.type, category: r.category, sub: r.sub
-          };
-          oft.push(slot);
-        }
-        slot.n++;
-        if (rk >= slot.last) {
-          slot.last = rk; slot.amount = r.amount; slot.type = r.type;
-          slot.category = r.category; slot.sub = r.sub;
-        }
+        if (r.type === 'income' || !r.date) return;
+        var rk = String(r.date);
+        if (rk.slice(0, 7) !== ym || rk > key) return;
+        var cc = r.category || '其它';
+        catSum[cc] = (catSum[cc] || 0) + r.amount;
+        catTotal += r.amount;
       });
-      oft.sort(function (a, b) { return b.n - a.n || (a.last < b.last ? 1 : -1); });
-      oft = oft.slice(0, 6);
-      var oftHTML = oft.length
-        ? '<div class="de-often">' +
-          '<div class="de-often-top"><span>常记</span><i>点一下填进记账表单</i></div>' +
-          '<div class="de-chips">' + oft.map(function (o) {
-            var oc = o.type === 'income' ? p.income : catColor(p, o.category);
-            return '<button type="button" class="de-chip" style="--c:' + oc + '"' +
-              ' data-fill="' + esc(o.note) + '" data-amt="' + o.amount + '"' +
-              ' data-cat="' + esc(o.category) + '" data-sub="' + esc(o.sub || '') + '"' +
-              ' data-type="' + esc(o.type || 'expense') + '"' +
-              ' title="' + esc(o.note + ' · ' + fmtYuan(o.amount) + ' · 近 120 天记过 ' + o.n + ' 次') + '">' +
-              '<span>' + esc(o.note.length > 9 ? o.note.slice(0, 9) + '…' : o.note) + '</span>' +
-              '<b>' + fmtMoney(o.amount) + '</b></button>';
-          }).join('') + '</div>' +
-          '</div>'
-        : '';
+      var catN = Object.keys(catSum).length;
+      var mCats = Object.keys(catSum).map(function (cc) {
+        return { c: cc, v: catSum[cc] };
+      }).sort(function (x, y) {
+        return y.v - x.v || EXPENSE_CATS.indexOf(x.c) - EXPENSE_CATS.indexOf(y.c);
+      });
+      if (mCats.length > 6) {
+        var restN = mCats.length - 5, restV = 0;
+        for (var ri = 5; ri < mCats.length; ri++) restV += mCats[ri].v;
+        mCats = mCats.slice(0, 5);
+        mCats.push({ c: '其他 ' + restN + ' 类', v: restV, rest: true });
+      }
       /* 距月底 / 日均可花：把「还剩多少预算」换算成「每天还能花多少」 */
       var leftDays = Math.max(1, dim - dRef.getDate() + 1);
       var perDay = remain > 0 ? Math.round(remain / leftDays) : 0;
+      /* 预算余量：fill 是「花费用度」，tick 是「日期进度」。
+         两条针一对，就知道这个月花得比时间快还是慢 —— 比单给一个剩余数字有用。 */
+      var dayPct = Math.min(100, dRef.getDate() / dim * 100);
+      var spentPct = bud > 0 ? Math.min(100, mSum / bud * 100) : 0;
+      var overBud = bud > 0 && mSum > bud;
+      var budgetHTML = bud > 0
+        ? '<div class="de-budget' + (overBud ? ' is-over' : '') + '">' +
+          '<div class="de-bu-top">' +
+          '<span>本月已花 <b>' + fmtMoney(mSum) + '</b></span>' +
+          '<i' + (overBud ? ' class="is-over"' : '') + '>月均 ' + fmtMoney(bud) + '</i>' +
+          '</div>' +
+          '<div class="de-bu-track">' +
+          '<i class="de-bu-fill" style="--w:' + spentPct.toFixed(2) + '%"></i>' +
+          '<i class="de-bu-tick" style="--w:' + dayPct.toFixed(2) + '%" title="今天的进度"></i>' +
+          '</div>' +
+          '<div class="de-bu-foot">' +
+          '<span>剩 ' + leftDays + ' 天</span>' +
+          (overBud
+            ? '<b class="is-over">已超 ' + fmtMoney(mSum - bud) + '</b>'
+            : '<b>今天可花 ' + fmtMoney(perDay) + '</b>') +
+          '</div>' +
+          '</div>'
+        : '';
+      var catsHTML = (mCats.length && catTotal > 0)
+        ? '<div class="de-cats">' +
+          '<div class="de-cats-top"><span>本月花在哪</span>' +
+          '<i>' + catN + ' 类 · ' + fmtMoney(catTotal) + '</i></div>' +
+          '<div class="de-cats-bar">' + mCats.map(function (o) {
+            var oc = o.rest ? 'var(--muted)' : catColor(p, o.c);
+            return '<i style="--c:' + oc + ';--w:' + (o.v / catTotal * 100).toFixed(2) + '%"></i>';
+          }).join('') + '</div>' +
+          '<div class="de-cats-legend">' + mCats.map(function (o) {
+            var oc = o.rest ? 'var(--muted)' : catColor(p, o.c);
+            var inner = '<span>' + esc(o.c) + '</span><b>' + fmtMoney(o.v) + '</b>';
+            if (o.rest) return '<span class="de-cl is-rest" style="--c:' + oc + '">' + inner + '</span>';
+            return '<button type="button" class="de-cl" style="--c:' + oc + '"' +
+              ' data-de-cat="' + esc(o.c) + '"' +
+              ' data-de-y="' + dRef.getFullYear() + '"' +
+              ' data-de-m="' + (dRef.getMonth() + 1) + '"' +
+              ' title="看「' + esc(o.c) + '」这个月的明细">' + inner + '</button>';
+          }).join('') + '</div>' +
+          '</div>'
+        : '';
       var actionHint = hitDays > 0
-        ? '本月记了 ' + hitDays + ' 天 · 最长连着 ' + bestRun + ' 天' +
-          (perDay > 0 ? ' · 日均可花 ' + fmtYuan(perDay) : '')
-        : (bud > 0 ? '这个月还没记过一笔 · 日均可花 ' + fmtYuan(perDay) : '这个月还没记过一笔，从今天开始');
+        ? '本月记了 ' + hitDays + ' 天 · 最长连着 ' + bestRun + ' 天'
+        : '这个月还没记过一笔，从今天开始';
       catRowsHTML =
         '<div class="day-empty">' +
         '<div class="de-head">' +
         '<span class="de-ico"><svg class="empty-ico" viewBox="0 0 24 24" aria-hidden="true">' +
         '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/><path d="M9 15h6"/></svg></span>' +
         '<div class="de-title"><strong>这天还没有记录</strong>' +
-        '<span>' + (oft.length ? '常记的那几笔，点一下就能补上' : '先记一笔，明细和图表就跟着动起来') + '</span></div>' +
+        '<span>先记一笔，明细和图表就跟着动起来</span></div>' +
         '</div>' +
         '<div class="de-stats">' +
-        '<span><b>' + fmtYuan(mSum) + '</b><i>本月累计</i></span>' +
-        '<span><b class="' + (remain < 0 ? 'is-over' : '') + '">' + (remain < 0 ? '超 ' + fmtYuan(-remain) : fmtYuan(remain)) + '</b><i>距月均预算</i></span>' +
+        '<span><b>' + fmtMoney(mSum) + '</b><i>本月累计</i></span>' +
+        '<span><b>' + fmtMoney(Math.round(mSum / dRef.getDate())) + '</b><i>本月日均</i></span>' +
         '<span><b>' + gapText + '</b><i>上次记账</i></span>' +
         '</div>' +
-        oftHTML +
+        budgetHTML +
+        catsHTML +
         '<p class="de-hint">' + actionHint + '</p>' +
         '</div>';
     }
@@ -8222,46 +8249,16 @@
         return;
       }
 
-      /* v1.17.1：空日子的「常记」芯片 —— 把一次记账从「敲内容、选分类、填金额」
-         压成「点一下 + 保存」。只填不提交，误触也不会凭空多记一笔。 */
-      var chip = e.target.closest('[data-fill]');
-      if (chip) {
-        var cType = chip.dataset.type === 'income' ? 'income' : 'expense';
-        if (quickType !== cType) {
-          quickType = cType;
-          var cbs = document.querySelectorAll('#quickEntryForm [data-qtype]');
-          for (var ci = 0; ci < cbs.length; ci++) {
-            cbs[ci].classList.toggle('is-active', cbs[ci].dataset.qtype === quickType);
-          }
-          var cSeg = $('qTypeSeg');
-          if (cSeg) {
-            var cI = quickType === 'income' ? 1 : 0;
-            cSeg.dataset.active = String(cI);
-            cSeg.style.setProperty('--seg-i', String(cI));
-            resetSegInd(cSeg);
-          }
-          fillQuickCats();
-        }
-        if ($('qNote')) $('qNote').value = chip.dataset.fill || '';
-        if ($('qAmount')) $('qAmount').value = chip.dataset.amt || '';
-        var cCat = $('qCategory');
-        if (cCat && chip.dataset.cat) {
-          cCat.value = chip.dataset.cat;
-          paintSelect(cCat);
-          fillQuickSubs();
-        }
-        var cSub = $('qSub');
-        if (cSub) {
-          if (chip.dataset.sub) cSub.value = chip.dataset.sub;
-          paintSelect(cSub);
-        }
-        /* 芯片带过来的分类说了算，别被内容里的关键词又改回去 */
-        quickCatManual = true;
-        var cForm = $('quickEntryForm');
-        if (cForm && window.matchMedia && window.matchMedia('(max-width: 620px)').matches) {
-          cForm.scrollIntoView({ block: 'center', behavior: 'smooth' });
-        }
-        toast('已填入「' + (chip.dataset.fill || '') + '」，点保存这笔', 'success');
+      /* v1.17.2：本月分类图例点一下 —— 直接看这个类这个月的明细。
+         和统计页热力矩阵点格子是同一条下钻路径，口径一致。 */
+      var dcl = e.target.closest('[data-de-cat]');
+      if (dcl) {
+        jumpToDetail({
+          reset: true, category: dcl.getAttribute('data-de-cat'),
+          scale: 'month',
+          year: Number(dcl.getAttribute('data-de-y')),
+          month: Number(dcl.getAttribute('data-de-m'))
+        });
         return;
       }
 
