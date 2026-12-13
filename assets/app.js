@@ -10,7 +10,7 @@
 
   /* 资源版本：本地静态页每次发布都得换 URL，否则浏览器会拿 max-age=600
      的旧副本 —— 改了样式/脚本却在页面上看不见，多半就是这一层。 */
-  var ASSET_V = '1.16.2';
+  var ASSET_V = '1.17.0';
 
   /* ---------------- 常量 ----------------
      SEED / 年份不再是脚本加载时就算好的常量：私人数据要等门禁脚本
@@ -49,6 +49,89 @@
   var SNAP_KEY = 'qingzhang.snapshot.v1';
   var SNAP_DAYS = 7;
   var EXPENSE_CATS = ['餐饮', '日常', '交通', '服饰', '娱乐'];
+
+  /* ---------------- 农历与法定节假日 ----------------
+     农历不内置数据表：直接用 ICU 的 chinese 日历（Chromium / Safari / Firefox 都带），
+     formatToParts 一次拿到「正月」「廿三」。环境不支持就整套隐藏，绝不退化成公历硬显示。
+     放假安排以国务院办公厅通知为准，每年 11 月发布次年安排 —— 2024–2027 已录入，
+     之后每年补 HOLI_SPANS / HOLI_FEST / MAKEUP_WORK 三张表即可。 */
+  var LUNAR_FMT = null;
+  try {
+    if (new Intl.DateTimeFormat('zh-CN-u-ca-chinese').resolvedOptions().calendar === 'chinese') {
+      LUNAR_FMT = new Intl.DateTimeFormat('zh-CN-u-ca-chinese', { month: 'long', day: 'numeric' });
+    }
+  } catch (e) { LUNAR_FMT = null; }
+  var LUNAR_DAY = (function () {
+    var cn = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'], a = [], i;
+    for (i = 1; i <= 10; i++) a.push('初' + cn[i - 1]);
+    for (i = 11; i <= 19; i++) a.push('十' + cn[i - 11]);
+    a.push('二十');
+    for (i = 21; i <= 29; i++) a.push('廿' + cn[i - 21]);
+    a.push('三十');
+    return a;
+  })();
+  /* [起日, 天数, 节名]，只列放假日（含调休放的工作日） */
+  var HOLI_SPANS = [
+    ['2024-01-01', 1, '元旦'], ['2024-02-10', 8, '春节'], ['2024-04-04', 3, '清明'],
+    ['2024-05-01', 5, '劳动'], ['2024-06-10', 1, '端午'], ['2024-09-15', 3, '中秋'],
+    ['2024-10-01', 7, '国庆'],
+    ['2025-01-01', 1, '元旦'], ['2025-01-28', 8, '春节'], ['2025-04-04', 3, '清明'],
+    ['2025-05-01', 5, '劳动'], ['2025-05-31', 3, '端午'], ['2025-10-01', 8, '国庆'],
+    ['2026-01-01', 3, '元旦'], ['2026-02-15', 9, '春节'], ['2026-04-04', 3, '清明'],
+    ['2026-05-01', 5, '劳动'], ['2026-06-19', 3, '端午'], ['2026-09-25', 3, '中秋'],
+    ['2026-10-01', 7, '国庆'],
+    ['2027-01-01', 3, '元旦'], ['2027-02-05', 9, '春节'], ['2027-04-03', 3, '清明'],
+    ['2027-05-01', 5, '劳动'], ['2027-06-09', 1, '端午'], ['2027-09-15', 1, '中秋'],
+    ['2027-10-01', 7, '国庆']
+  ];
+  /* 假期里单独改名的日子：除夕、中秋与国庆连休时的那一天 */
+  var HOLI_FEST = { '2025-01-28': '除夕', '2025-10-06': '中秋', '2026-02-16': '除夕', '2027-02-05': '除夕' };
+  /* 调休上班的周末：不加粉底，日号旁标「班」 */
+  var MAKEUP_WORK = [
+    '2024-02-04', '2024-02-18', '2024-04-07', '2024-04-28', '2024-05-11', '2024-09-14',
+    '2024-09-29', '2024-10-12',
+    '2025-01-26', '2025-02-08', '2025-04-27', '2025-09-28', '2025-10-11',
+    '2026-01-04', '2026-02-14', '2026-02-28', '2026-05-09', '2026-09-20', '2026-10-10',
+    '2027-01-31', '2027-02-14', '2027-05-08', '2027-09-26', '2027-10-09'
+  ];
+  var HOLI_MAP = null, WORK_MAP = null, LUNAR_CACHE = {};
+  function ensureHoli() {
+    if (HOLI_MAP) return;
+    HOLI_MAP = {}; WORK_MAP = {};
+    HOLI_SPANS.forEach(function (sp) {
+      var y = Number(sp[0].slice(0, 4)), m = Number(sp[0].slice(5, 7)), d = Number(sp[0].slice(8, 10));
+      for (var i = 0; i < sp[1]; i++) HOLI_MAP[dateKey(new Date(y, m - 1, d + i))] = sp[2];
+    });
+    Object.keys(HOLI_FEST).forEach(function (k) { if (HOLI_MAP[k]) HOLI_MAP[k] = HOLI_FEST[k]; });
+    MAKEUP_WORK.forEach(function (k) { WORK_MAP[k] = true; });
+  }
+  function holiNameOf(k) { ensureHoli(); return HOLI_MAP[k] || ''; }
+  function isMakeupWork(k) { ensureHoli(); return !!WORK_MAP[k]; }
+  /* 农历文本：初一显示月名（正月 / 闰六月 / 腊月），其余显示日名 */
+  function lunarOf(d) {
+    if (!LUNAR_FMT) return null;
+    var k = dateKey(d);
+    if (k in LUNAR_CACHE) return LUNAR_CACHE[k];
+    var out = null;
+    try {
+      var parts = LUNAR_FMT.formatToParts(d), mon = '', day = 0;
+      for (var i = 0; i < parts.length; i++) {
+        if (parts[i].type === 'month') mon = parts[i].value;
+        else if (parts[i].type === 'day') day = parseInt(parts[i].value, 10);
+      }
+      /* 十一月 / 十二月 缩成冬月 / 腊月：传统写法，也省下手机那一格的横向空间 */
+      if (mon) mon = mon.replace('十一月', '冬月').replace('十二月', '腊月');
+      if (mon && day >= 1 && day <= 30) out = { month: mon, day: day, text: day === 1 ? mon : LUNAR_DAY[day - 1] };
+    } catch (e) { out = null; }
+    LUNAR_CACHE[k] = out;
+    return out;
+  }
+  function lunarTag(holi, makeup, lun) {
+    if (makeup) return '<span class="cal-lunar is-work">班</span>';
+    if (holi) return '<span class="cal-lunar is-fest">' + esc(holi) + '</span>';
+    if (!lun) return '';
+    return '<span class="cal-lunar">' + esc(lun.text) + '</span>';
+  }
   var INCOME_CATS = ['收入'];
   var ALL_CATS = EXPENSE_CATS.concat(INCOME_CATS);
   /* 旧账里的分类名：居住 → 日常，其它 → 娱乐。归一在 normalize() 里做，
@@ -4263,7 +4346,12 @@
       }
       var cls = 'cal-cell';
       if (other) cls += ' is-other';
-      if (d.getDay() === 0 || d.getDay() === 6) cls += ' is-weekend';
+      /* 法定节假日与周末同款粉底；调休上班的周末反过来撤掉粉底 */
+      var holi = other ? '' : holiNameOf(key);
+      var makeup = other ? false : isMakeupWork(key);
+      if (makeup) cls += ' is-makeup';
+      else if (holi) cls += ' is-holiday';
+      else if (d.getDay() === 0 || d.getDay() === 6) cls += ' is-weekend';
       if (key === today) cls += ' is-today';
       if (key === state.focusDate) cls += ' is-focus';
       /* 先把全部条目都写进去，裁几条、每条多高，交给第二遍按真实高度算 */
@@ -4274,6 +4362,7 @@
       html += '<div class="' + cls + '" data-date="' + key + '" data-other="' + (other ? '1' : '0') + '">' +
         (!other && key === today ? '<i class="cal-beam" aria-hidden="true"></i>' : '') +
         '<div class="cal-cell-head"><div class="cal-dayleft"><span class="cal-daynum">' + d.getDate() + '</span>' +
+        lunarTag(holi, makeup, other ? null : lunarOf(d)) +
         (d.getDate() === 1 ? '<span class="cal-monthtag">' + (d.getMonth() + 1) + '月</span>' : '') + '</div>' +
         daySumHTML(p, items) + '</div>' +
         '<div class="cal-items">' + items.map(function (r) { return itemHTML(p, r); }).join('') + '</div>' +

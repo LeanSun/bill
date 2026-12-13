@@ -671,6 +671,8 @@ html[data-theme="dark"] .ico-moon { display: block; }
 }
 .cal-cell:nth-child(7n) { border-right: 0; }
 .cal-cell.is-weekend { background: color-mix(in srgb, var(--surface-2) 62%, var(--surface)); }
+/* 法定节假日：与周末同款粉底；调休上班的周末不加粉底，靠日号旁那个「班」字认 */
+.cal-cell.is-holiday { background: color-mix(in srgb, var(--surface-2) 62%, var(--surface)); }
 .cal-cell:hover { background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--primary-soft); z-index: 1; }
 .cal-cell.is-other, .cal-cell.is-other:hover { background: var(--surface-2); box-shadow: none; cursor: default; }
 .cal-cell.is-focus { box-shadow: inset 0 0 0 2px var(--primary); z-index: 2; }
@@ -690,6 +692,10 @@ html[data-theme="dark"] .cal-cell.is-today:hover { background: color-mix(in srgb
 .cal-cell.is-today .cal-daynum { color: #fff; background: var(--primary); box-shadow: 0 0 14px -2px rgba(var(--neon), .8); }
 .cal-cell.is-other .cal-daynum { color: var(--muted); opacity: .5; }
 .cal-monthtag { font-size: var(--fs-2xs); color: var(--muted); white-space: nowrap; }
+/* 日号右侧的农历 / 节名 /「班」：比月标再小一档，同行 baseline 对齐 */
+.cal-lunar { font-size: var(--fs-3xs); font-weight: 600; color: var(--muted); white-space: nowrap; letter-spacing: .01em; }
+.cal-lunar.is-fest { color: var(--weekend-ink); }
+.cal-lunar.is-work { opacity: .8; }
 
 /* 当日收支胶囊：净额 + 一颗同色点，透明底描边，比整块填色安静得多 */
 .cal-daysum {
@@ -1363,6 +1369,8 @@ body.modal-cell .mc-date { display: inline-flex; }
   .cal-grid { grid-template-rows: repeat(6, minmax(84px, 1fr)); }
   .cal-cell { padding: 4px 4px 6px; }
   .cal-monthtag { display: none; }
+  .cal-lunar { font-size: 9px; letter-spacing: 0; }
+  .cal-dayleft { gap: 3px; }
   .cal-weekhead span { font-size: var(--fs-2xs); padding: 5px 2px; }
   /* 周视图：七列压不进手机，改成横向滚动，并给列一个够铺内容的高度 */
   .cal-week { grid-template-columns: repeat(7, minmax(132px, 1fr)); min-height: 420px; overflow-x: auto; }
@@ -2107,6 +2115,7 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
    今天那格仍是实心主色不描边，别的月份的格子继续灰下去 */
 .cal-weekhead span:nth-child(6), .cal-weekhead span:nth-child(7) { color: var(--weekend-ink); }
 .cal-cell.is-weekend .cal-daynum { color: var(--weekend-ink); }
+.cal-cell.is-holiday .cal-daynum { color: var(--weekend-ink); }
 .cal-cell.is-weekend.is-today .cal-daynum { color: #fff; }
 .cal-cell.is-other.is-weekend .cal-daynum { color: var(--muted); }
 
