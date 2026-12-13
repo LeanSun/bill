@@ -10,7 +10,7 @@
 
   /* 资源版本：本地静态页每次发布都得换 URL，否则浏览器会拿 max-age=600
      的旧副本 —— 改了样式/脚本却在页面上看不见，多半就是这一层。 */
-  var ASSET_V = '1.17.0';
+  var ASSET_V = '1.17.1';
 
   /* ---------------- 常量 ----------------
      SEED / 年份不再是脚本加载时就算好的常量：私人数据要等门禁脚本
@@ -4864,13 +4864,12 @@
         if (gd >= 0 && (lastGap < 0 || gd < lastGap)) lastGap = gd;
       });
       var gapText = lastGap < 0 ? '还没有记过账' : (lastGap === 0 ? '今天刚记过' : lastGap + ' 天前记过');
-      /* v1.9.0：这块原来是「近 7 日支出」七根柱 + 一句「距月底还有 X 天 ·
-         日均可花」。今天那根永远是空的，右侧三格又在说「本月累计 / 上次记账」，
-         合起来只是把「最近没花钱」重复了一遍。换成「本月记账节奏」：
-         1 号到月底一天一格，记过的实心、今天描边 —— 说的是「这个月我记了
-         哪些天、有没有断」，和右边三个数字不重叠。 */
+      /* v1.17.1：这块原来是「本月记账节奏」——1 号到月底一天一格、记过的实心。
+         它回答的是「这个月我记了哪些天」，一个月看一次就够了；而一个空日子真正
+         缺的是「把这一笔补上」。换成「常记」：近 120 天里记得最多的几笔，点一下
+         就把类型、内容、分类、金额全填进表单，只剩「保存这笔」一下。
+         节奏的结论没丢 —— 记了几天、最长连着几天，压到最下面那一行字里。 */
       var dim = new Date(dRef.getFullYear(), dRef.getMonth() + 1, 0).getDate();
-      var dom = dRef.getDate();
       var dayHit = {}, hitDays = 0, bestRun = 0, run = 0;
       allRecords().forEach(function (r) {
         if (r.type === 'income' || !r.date) return;
@@ -4878,16 +4877,51 @@
         var dd = Number(String(r.date).slice(8, 10));
         if (dd >= 1 && dd <= dim) dayHit[dd] = true;
       });
-      var days31 = '';
       for (var dn = 1; dn <= dim; dn++) {
-        var on = !!dayHit[dn];
-        if (on) { hitDays++; run++; if (run > bestRun) bestRun = run; } else run = 0;
-        days31 += '<i class="de-day' + (on ? ' is-on' : '') + (dn === dom ? ' is-today' : '') +
-          '" title="' + (dRef.getMonth() + 1) + ' 月 ' + dn + ' 日' + (on ? '：记过' : '：没记') + '"></i>';
+        if (dayHit[dn]) { hitDays++; run++; if (run > bestRun) bestRun = run; } else run = 0;
       }
+      /* 常记按「内容」聚成一条：同一个「午餐」不管 32 还是 35 都是同一件事，
+         金额取最近一次；次数多的排前面，次数一样看谁更近。
+         窗口只取近 120 天 —— 去年的房租早就不作数，不该还占一个位置。 */
+      var cutKey = dateKey(new Date(dRef.getFullYear(), dRef.getMonth(), dRef.getDate() - 120));
+      var oft = [], oftIdx = {};
+      allRecords().forEach(function (r) {
+        var note = String(r.note || '').trim();
+        var rk = String(r.date || '');
+        if (!note || !rk || rk > key || rk < cutKey) return;
+        var slot = oftIdx[note];
+        if (!slot) {
+          slot = oftIdx[note] = {
+            note: note, n: 0, last: '', amount: r.amount,
+            type: r.type, category: r.category, sub: r.sub
+          };
+          oft.push(slot);
+        }
+        slot.n++;
+        if (rk >= slot.last) {
+          slot.last = rk; slot.amount = r.amount; slot.type = r.type;
+          slot.category = r.category; slot.sub = r.sub;
+        }
+      });
+      oft.sort(function (a, b) { return b.n - a.n || (a.last < b.last ? 1 : -1); });
+      oft = oft.slice(0, 6);
+      var oftHTML = oft.length
+        ? '<div class="de-often">' +
+          '<div class="de-often-top"><span>常记</span><i>点一下填进记账表单</i></div>' +
+          '<div class="de-chips">' + oft.map(function (o) {
+            var oc = o.type === 'income' ? p.income : catColor(p, o.category);
+            return '<button type="button" class="de-chip" style="--c:' + oc + '"' +
+              ' data-fill="' + esc(o.note) + '" data-amt="' + o.amount + '"' +
+              ' data-cat="' + esc(o.category) + '" data-sub="' + esc(o.sub || '') + '"' +
+              ' data-type="' + esc(o.type || 'expense') + '"' +
+              ' title="' + esc(o.note + ' · ' + fmtYuan(o.amount) + ' · 近 120 天记过 ' + o.n + ' 次') + '">' +
+              '<span>' + esc(o.note.length > 9 ? o.note.slice(0, 9) + '…' : o.note) + '</span>' +
+              '<b>' + fmtMoney(o.amount) + '</b></button>';
+          }).join('') + '</div>' +
+          '</div>'
+        : '';
       /* 距月底 / 日均可花：把「还剩多少预算」换算成「每天还能花多少」 */
-      var dimE = dim;
-      var leftDays = Math.max(1, dimE - dRef.getDate() + 1);
+      var leftDays = Math.max(1, dim - dRef.getDate() + 1);
       var perDay = remain > 0 ? Math.round(remain / leftDays) : 0;
       var actionHint = hitDays > 0
         ? '本月记了 ' + hitDays + ' 天 · 最长连着 ' + bestRun + ' 天' +
@@ -4899,17 +4933,14 @@
         '<span class="de-ico"><svg class="empty-ico" viewBox="0 0 24 24" aria-hidden="true">' +
         '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/><path d="M9 15h6"/></svg></span>' +
         '<div class="de-title"><strong>这天还没有记录</strong>' +
-        '<span>先记一笔，明细和图表就跟着动起来</span></div>' +
+        '<span>' + (oft.length ? '常记的那几笔，点一下就能补上' : '先记一笔，明细和图表就跟着动起来') + '</span></div>' +
         '</div>' +
         '<div class="de-stats">' +
         '<span><b>' + fmtYuan(mSum) + '</b><i>本月累计</i></span>' +
         '<span><b class="' + (remain < 0 ? 'is-over' : '') + '">' + (remain < 0 ? '超 ' + fmtYuan(-remain) : fmtYuan(remain)) + '</b><i>距月均预算</i></span>' +
         '<span><b>' + gapText + '</b><i>上次记账</i></span>' +
         '</div>' +
-        '<div class="de-week">' +
-        '<div class="de-week-top"><span>本月记账节奏</span><b>' + hitDays + ' / ' + dim + ' 天</b></div>' +
-        '<div class="de-days">' + days31 + '</div>' +
-        '</div>' +
+        oftHTML +
         '<p class="de-hint">' + actionHint + '</p>' +
         '</div>';
     }
@@ -8188,6 +8219,49 @@
           resetSegInd(qSeg);
         }
         fillQuickCats();
+        return;
+      }
+
+      /* v1.17.1：空日子的「常记」芯片 —— 把一次记账从「敲内容、选分类、填金额」
+         压成「点一下 + 保存」。只填不提交，误触也不会凭空多记一笔。 */
+      var chip = e.target.closest('[data-fill]');
+      if (chip) {
+        var cType = chip.dataset.type === 'income' ? 'income' : 'expense';
+        if (quickType !== cType) {
+          quickType = cType;
+          var cbs = document.querySelectorAll('#quickEntryForm [data-qtype]');
+          for (var ci = 0; ci < cbs.length; ci++) {
+            cbs[ci].classList.toggle('is-active', cbs[ci].dataset.qtype === quickType);
+          }
+          var cSeg = $('qTypeSeg');
+          if (cSeg) {
+            var cI = quickType === 'income' ? 1 : 0;
+            cSeg.dataset.active = String(cI);
+            cSeg.style.setProperty('--seg-i', String(cI));
+            resetSegInd(cSeg);
+          }
+          fillQuickCats();
+        }
+        if ($('qNote')) $('qNote').value = chip.dataset.fill || '';
+        if ($('qAmount')) $('qAmount').value = chip.dataset.amt || '';
+        var cCat = $('qCategory');
+        if (cCat && chip.dataset.cat) {
+          cCat.value = chip.dataset.cat;
+          paintSelect(cCat);
+          fillQuickSubs();
+        }
+        var cSub = $('qSub');
+        if (cSub) {
+          if (chip.dataset.sub) cSub.value = chip.dataset.sub;
+          paintSelect(cSub);
+        }
+        /* 芯片带过来的分类说了算，别被内容里的关键词又改回去 */
+        quickCatManual = true;
+        var cForm = $('quickEntryForm');
+        if (cForm && window.matchMedia && window.matchMedia('(max-width: 620px)').matches) {
+          cForm.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        }
+        toast('已填入「' + (chip.dataset.fill || '') + '」，点保存这笔', 'success');
         return;
       }
 

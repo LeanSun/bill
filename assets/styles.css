@@ -5166,23 +5166,37 @@ html[data-theme="dark"] .cal-more {
 }
 .de-stats b.is-over { color: var(--danger); }
 .de-stats i { font-size: var(--fs-3xs); font-style: normal; color: var(--muted); }
-.de-week {
-  margin-top: 11px; padding: 9px 11px 8px; border-radius: var(--radius-sm);
+.de-often {
+  margin-top: 11px; padding: 9px 11px 10px; border-radius: var(--radius-sm);
   background: var(--surface); border: 1px solid var(--border);
 }
-.de-week-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.de-week-top span { font-size: var(--fs-2xs); color: var(--muted); }
-.de-week-top b { font-size: var(--fs-xs); font-weight: 700; font-variant-numeric: tabular-nums; }
-/* v1.9.0：本月记账节奏 —— 一天一格，记过的实心、今天描边 */
-.de-days { display: grid; grid-template-columns: repeat(31, minmax(0, 1fr)); gap: 2px; margin-top: 8px; }
-.de-day {
-  display: block; height: 15px; border-radius: var(--radius-xs);
-  background: var(--surface-3);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--border-strong) 45%, transparent);
+.de-often-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.de-often-top span { font-size: var(--fs-xs); font-weight: 700; color: var(--text); }
+.de-often-top i { font-size: var(--fs-3xs); font-style: normal; color: var(--muted); }
+.de-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.de-chip {
+  display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%;
+  height: var(--ctl-h-sm, 32px); padding: 0 10px 0 9px;
+  border: 1px solid var(--border); border-radius: var(--radius-full, 999px);
+  background: var(--surface); color: var(--text); font-size: var(--fs-xs);
+  cursor: pointer; transition: transform .14s ease, border-color .14s ease, background .14s ease;
 }
-.de-day.is-on { background: color-mix(in srgb, var(--primary) 78%, var(--surface)); box-shadow: none; }
-.de-day.is-today { background: transparent; box-shadow: inset 0 0 0 1.6px var(--primary); }
-.de-day.is-today.is-on { background: var(--primary); box-shadow: inset 0 0 0 1.6px var(--text); }
+.de-chip::before {
+  content: ''; flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%;
+  background: var(--c, var(--primary));
+}
+.de-chip span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.de-chip b {
+  flex: 0 0 auto; font-size: var(--fs-2xs); font-weight: 700;
+  color: color-mix(in srgb, var(--text) 68%, var(--muted));
+  font-variant-numeric: tabular-nums;
+}
+.de-chip:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--c, var(--primary)) 45%, var(--border));
+  background: color-mix(in srgb, var(--c, var(--primary)) 7%, var(--surface));
+}
+.de-chip:active { transform: scale(.97); }
 .de-bar i {
   display: block; align-self: end; justify-self: center;
   width: 100%; max-width: 30px; min-height: 3px;
@@ -5205,7 +5219,7 @@ html[data-theme="dark"] .cal-more {
 }
 html[data-theme="dark"] .day-empty { background: linear-gradient(180deg, var(--surface-2), var(--surface)); }
 html[data-theme="dark"] .de-stats span,
-html[data-theme="dark"] .de-week { background: var(--surface); }
+html[data-theme="dark"] .de-often { background: var(--surface); }
 
 /* ==================================================================
    v1.0.97 · 手机端天页压进一屏（只作用于 ≤620px）
