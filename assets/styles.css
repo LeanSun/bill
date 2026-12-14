@@ -4133,6 +4133,10 @@ html[data-theme="dark"] .card:hover { border-color: color-mix(in srgb, var(--pri
 }
 .dm-table thead tr.dm-mon th { padding-top: 4px; padding-bottom: 1px; }
 .dm-table thead .dm-m { font-size: var(--fs-sm); color: var(--text-2); }
+/* 月份标签压在列中线上：th 默认 text-align:right，短标签「1月」会被推到格子右边缘，
+   看着像贴在右边、跟下面居中的迷你柱错开。数据格里的数字本来就靠右对齐（金额数码对齐），
+   色块却铺满整列，标签只有居中才落在色块中线上。年档（列＝年份）本来就是居中，两档至此一致。 */
+.dm-table thead tr.dm-mon th.dm-m { text-align: center; }
 .dm-table thead th:hover { color: var(--primary); }
 .dm-table thead .dm-total {
   z-index: 4; background: var(--surface-2);
