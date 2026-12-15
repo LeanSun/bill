@@ -1629,12 +1629,15 @@ body.is-ov-dragging { user-select: none; cursor: grabbing; }
   .ov-grid > .chart-card > .chart { flex: 0 0 auto; height: 270px !important; }
   /* 月度交叉表在窄屏要一次装下 7 行（行高固定 64），270px 只露得出一半 */
   .ov-grid > .chart-card > .chart.chart-donut.is-months { height: 400px !important; }
-  /* 年份档只有 3～5 列，桌面按 100% 铺开；窄屏必须给下限，否则数字会被挤到重叠 */
-  .chart-donut .dm-table.is-years { min-width: 560px; }
+  /* 年份档只有 3～5 列，桌面按 100% 铺开；窄屏必须给下限，否则数字会被挤到重叠。
+     v1.18.1 加了 92px 的月均列，下限从 560 补到 660，五年档每列才还留得住 ~75px */
+  .chart-donut .dm-table.is-years { min-width: 660px; }
   /* 390px 屏幕上 620px 只够每列 36px —— 16px 的「1,200」要 48px，会溢出去压到固定
-     的分类列上。给足 840px，格内字号和留白各收一档，宁可滑两屏也不要裁字。 */
-  .chart-donut .dm-table { min-width: 840px; }
-  .chart-donut col.dm-col-sum { width: 78px; }
+     的分类列上。加「月均」列后再补 80px，给足 920px，格内字号和留白各收一档，
+     宁可滑两屏也不要裁字。 */
+  .chart-donut .dm-table { min-width: 920px; }
+  .chart-donut .dm-table col.dm-col-avg { width: 78px; }
+  .chart-donut .dm-table col.dm-col-sum { width: 78px; }
   .chart-donut .dm-heat { height: 42px; padding: 0 7px; }
   .chart-donut .dm-heat b { font-size: var(--fs-md); }
   .ov-grid > .chart-card > .chart.chart-calendar { height: 300px !important; }
@@ -4102,7 +4105,7 @@ html[data-theme="dark"] .card:hover { border-color: color-mix(in srgb, var(--pri
    对表格单元格不生效。 */
 .dm-table {
   border-collapse: separate; border-spacing: 0;
-  width: 100%; min-width: 620px; table-layout: fixed;
+  width: 100%; min-width: 712px; table-layout: fixed;
   margin-block: auto;
   font-size: var(--fs-xs); font-variant-numeric: tabular-nums;
   -webkit-user-select: none; user-select: none; caret-color: transparent;
@@ -4118,6 +4121,7 @@ html[data-theme="dark"] .card:hover { border-color: color-mix(in srgb, var(--pri
 .dm-table.is-years .dm-cat, .dm-table.is-years .dm-corner { text-align: left; }
 /* 合计列比数据列略宽：十二个月累加出来的数字更长，不能和数据格一样窄 */
 .dm-table col.dm-col-cat { width: 88px; }
+.dm-table col.dm-col-avg { width: 92px; }
 .dm-table col.dm-col-sum { width: 102px; }
 .dm-table th, .dm-table td {
   padding: 7px 6px; text-align: right; white-space: nowrap;
@@ -4143,7 +4147,7 @@ html[data-theme="dark"] .card:hover { border-color: color-mix(in srgb, var(--pri
    色块却铺满整列，标签只有居中才落在色块中线上。年档（列＝年份）本来就是居中，两档至此一致。 */
 .dm-table thead tr.dm-mon th.dm-m { text-align: center; }
 .dm-table thead th:hover { color: var(--primary); }
-.dm-table thead .dm-total {
+.dm-table thead .dm-total, .dm-table thead .dm-avg {
   z-index: 4; background: var(--surface-2);
   cursor: default; vertical-align: middle;
 }
@@ -4248,6 +4252,12 @@ html[data-theme="dark"] .card:hover { border-color: color-mix(in srgb, var(--pri
   border-left: 1px solid var(--border-strong);
 }
 .dm-table .dm-total b { font-size: var(--fs-lg); }
+/* v1.18.1 月均列：与合计同属汇总列（同底色、同分隔线），字号收一档、颜色退半档，
+   读数上让合计先说话、月均跟在旁边做参照 */
+.dm-table .dm-avg { background: var(--surface-2); font-weight: 700; }
+.dm-table tbody .dm-avg, .dm-table tfoot .dm-avg { border-left: 1px solid var(--border-strong); }
+.dm-table td.dm-avg b { font-size: var(--fs-md); color: var(--text-2); }
+.dm-table tfoot td.dm-avg b { font-size: var(--fs-md); }
 /* 底部合计行压在数据列的位置上（列宽比合计列窄），字号收一档才放得下十二个月累加 */
 .dm-table tfoot td.dm-total b { font-size: var(--fs-md); }
 .dm-table tfoot td.dm-total:last-child b { font-size: var(--fs-lg); }

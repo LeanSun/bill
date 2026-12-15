@@ -10,7 +10,7 @@
 
   /* 资源版本：本地静态页每次发布都得换 URL，否则浏览器会拿 max-age=600
      的旧副本 —— 改了样式/脚本却在页面上看不见，多半就是这一层。 */
-  var ASSET_V = '1.18.0';
+  var ASSET_V = '1.18.1';
 
   /* ---------------- 常量 ----------------
      SEED / 年份不再是脚本加载时就算好的常量：私人数据要等门禁脚本
@@ -2429,6 +2429,12 @@
     cats.forEach(function (c) {
       catTotals[c] = cols.reduce(function (a, m) { return a + (inRange[m][c] || 0); }, 0);
     });
+    /* v1.18.1：每个分类的年度月平均 = 该分类合计 ÷ 表内月份数。
+       单年档列就是 12 个月，÷ 12；「全部」档列是年份，÷ 年数 × 12，两档同一口径。 */
+    var monthN = Math.max(1, byYear ? cols.length * 12 : 12);
+    var avgLabel = byYear ? '全期月均' : state.donutYear + ' 年月均';
+    var catAvg = {};
+    cats.forEach(function (c) { catAvg[c] = catTotals[c] / monthN; });
     var labels = cols.map(function (m) {
       return byYear ? m : Number(m.slice(5)) + '月';
     });
@@ -2466,6 +2472,11 @@
         ' · 占当月 ' + pctText(colTotals[k] ? v / colTotals[k] * 100 : 0) + ' · 点开看这一类">' +
         '<b>' + fmtNum(v) + '</b></div></td>';
     }
+    /* 月均列也不进热力尺：它是整行合计摊到每个月的数，不是某个月 */
+    function avgTd(v, c) {
+      return '<td class="dm-avg" title="' + avgLabel + (c ? ' · ' + esc(c) : '') + ' ¥' + fmtNum(v) +
+        '（合计 ÷ ' + monthN + ' 个月）"><b>' + fmtNum(v) + '</b></td>';
+    }
     /* 合计列 / 合计行不进热力尺（它们不是「某个月」），只给淡底和数字 */
     function sumTd(v, pct) {
       return '<td class="dm-total" title="占全表 ' + pctText(pct) + '"><b>' + fmtNum(v) + '</b></td>';
@@ -2475,13 +2486,14 @@
     var maxCol = Math.max.apply(null, colTotals.concat([1]));
     var h = '<div class="dm-wrap"><table class="dm-table' + (byYear ? ' is-years' : '') +
       '"><colgroup><col class="dm-col-cat">' +
-      '<col span="' + cols.length + '"><col class="dm-col-sum"></colgroup>' +
+      '<col span="' + cols.length + '"><col class="dm-col-avg"><col class="dm-col-sum"></colgroup>' +
       '<thead><tr class="dm-mon">' +
       '<th class="dm-corner" rowspan="2">分类</th>' +
       cols.map(function (m, k) {
         return '<th class="dm-m" data-mi="' + k + '" title="' + fullLabels[k] +
           ' · 合计 ' + fmtYuan(colTotals[k]) + '">' + labels[k] + '</th>';
       }).join('') +
+      '<th class="dm-avg" rowspan="2" title="' + avgLabel + ' · 每个分类合计 ÷ ' + monthN + ' 个月">月均</th>' +
       '<th class="dm-total" rowspan="2">合计</th></tr><tr class="dm-barhead">' +
       colTotals.map(function (t, k) {
         /* 空列不画柱 —— 给它 3px 的保底高度反而像「有记录」 */
@@ -2494,13 +2506,13 @@
       h += '<tr data-cat="' + esc(c) + '"><th class="dm-cat"><span class="dm-dot" style="--dot:' +
         colors[idx[c]] + '"></span>' + esc(c) + '</th>';
       cols.forEach(function (m, k) { h += heatTd(inRange[m][c] || 0, c, k); });
-      h += sumTd(catTotals[c], grand ? catTotals[c] / grand * 100 : 0) + '</tr>';
+      h += avgTd(catAvg[c], c) + sumTd(catTotals[c], grand ? catTotals[c] / grand * 100 : 0) + '</tr>';
     });
     h += '</tbody><tfoot><tr><th class="dm-cat">合计</th>';
     cols.forEach(function (m, k) {
       h += sumTd(colTotals[k], grand ? colTotals[k] / grand * 100 : 0);
     });
-    h += sumTd(grand, 100) + '</tr></tfoot></table></div>';
+    h += avgTd(grand / monthN, '') + sumTd(grand, 100) + '</tr></tfoot></table></div>';
     el.innerHTML = h;
 
     var sub = $('donutSub');
