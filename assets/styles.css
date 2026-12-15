@@ -376,6 +376,9 @@ html[data-theme="dark"] .ico-moon { display: block; }
   display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
   margin-bottom: 12px; overflow: hidden;
 }
+/* v1.18.0 隐私：趋势范围＝支出时只剩「总支出」一格，铺满整条 */
+.stat-strip.is-exp-only { grid-template-columns: minmax(0, 1fr); }
+.stat-strip.is-exp-only .stat-cell { border-right: 0; border-bottom: 0; }
 .stat-cell {
   position: relative; display: flex; flex-direction: column; gap: 5px;
   width: 100%; min-width: 0;
@@ -899,6 +902,8 @@ html[data-theme="dark"] .cal-item:hover {
 .ds-net span { font-size: var(--fs-2xs); color: var(--muted); }
 .ds-net b { font-size: var(--fs-2xl); font-weight: 700; letter-spacing: -.035em; color: var(--ds); font-variant-numeric: tabular-nums; }
 .ds-meta { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
+/* v1.18.0 隐私：筛选到支出时只有「支出 / 笔数」两格 */
+.ds-meta.is-exp-only { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .ds-meta > div { background: var(--surface); padding: 10px 11px; display: flex; flex-direction: column; gap: 3px; }
 .ds-meta span { font-size: var(--fs-2xs); color: var(--muted); }
 .ds-meta b { font-size: var(--fs-sm); font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
@@ -4887,6 +4892,8 @@ html[data-theme="dark"] .tr-sum { background: color-mix(in srgb, var(--surface-2
 .ts-cmp i { font-style: normal; font-size: var(--fs-2xs); opacity: .8; }
 .ts-cmp:focus-visible { outline: 2px solid color-mix(in srgb, var(--primary) 55%, transparent); outline-offset: 2px; border-radius: var(--radius-xs); }
 .ts-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+/* v1.18.0 隐私：范围＝支出时小结只剩支出一格 */
+.ts-row.is-exp-only { grid-template-columns: minmax(0, 1fr); }
 /* v1.8.5：涨跌幅偶尔会有三位数（基数很小时），格子只有 100px 宽，
    放不下就让它折到第二行，而不是把百分号硬裁掉。 */
 .ts-cell { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px; min-width: 0; overflow: hidden; }

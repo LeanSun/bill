@@ -10,7 +10,7 @@
 
   /* 资源版本：本地静态页每次发布都得换 URL，否则浏览器会拿 max-age=600
      的旧副本 —— 改了样式/脚本却在页面上看不见，多半就是这一层。 */
-  var ASSET_V = '1.17.3';
+  var ASSET_V = '1.18.0';
 
   /* ---------------- 常量 ----------------
      SEED / 年份不再是脚本加载时就算好的常量：私人数据要等门禁脚本
@@ -1464,6 +1464,7 @@
     if (opts.category !== undefined) state.filters.category = opts.category;
     if (opts.sub !== undefined) state.filters.sub = opts.sub;
     if (opts.type !== undefined) state.filters.type = opts.type;
+    if (state.filters.type === 'expense' && state.filters.category === '收入') state.filters.category = 'all';
     if (opts.weekday !== undefined) state.filters.weekday = opts.weekday;
     if (opts.q !== undefined) state.filters.q = opts.q;
     /* 图表点进来默认看月：跳转要一眼看到整段时间，细粒度留给用户自己切 */
@@ -1754,22 +1755,28 @@
         '，点击切换为' + (state.trendCmp === 'yoy' ? '环比' : '同比') + '">' + cmpText +
         '<i aria-hidden="true">⇄</i></button>';
 
+    /* v1.18.0 隐私：范围是「支出」时，小结只留支出这一格；
+       收入和结余两格直接不渲染，不显示成 0。 */
+    var expOnly = state.trendScope === 'expense';
     box.innerHTML =
       '<div class="ts-cap"><span>' + capText + avgNote + '</span>' +
         cmpHTML + '</div>' +
-      '<div class="ts-row">' +
+      '<div class="ts-row' + (expOnly ? ' is-exp-only' : '') + '">' +
         '<div class="ts-cell" title="' + tipPrefix + '支出' + (pE === null ? '' : '，对比期 ' + moneyText(pE)) + '">' +
           '<i class="ts-e">支出</i><b data-ts="e">¥0</b>' + delta(curE, pE) + '</div>' +
+        (expOnly ? '' :
         '<div class="ts-cell" title="' + tipPrefix + '收入' + (pI === null ? '' : '，对比期 ' + moneyText(pI)) + '">' +
           '<i class="ts-i">收入</i><b data-ts="i">¥0</b>' + delta(curI, pI) + '</div>' +
         '<div class="ts-cell" title="' + tipPrefix + '结余' + (pB === null ? '' : '，对比期 ' + moneyText(pB)) + '">' +
-          '<i class="ts-b">结余</i><b data-ts="b">¥0</b>' + delta(curB, pB) + '</div>' +
+          '<i class="ts-b">结余</i><b data-ts="b">¥0</b>' + delta(curB, pB) + '</div>') +
       '</div>';
 
     var ax = axis();
     rollNumber(ax, box.querySelector('[data-ts="e"]'), curE, moneyText, 0, 2000);
-    rollNumber(ax, box.querySelector('[data-ts="i"]'), curI, moneyText, 70, 2000);
-    rollNumber(ax, box.querySelector('[data-ts="b"]'), curB, moneyText, 140, 2000);
+    if (!expOnly) {
+      rollNumber(ax, box.querySelector('[data-ts="i"]'), curI, moneyText, 70, 2000);
+      rollNumber(ax, box.querySelector('[data-ts="b"]'), curB, moneyText, 140, 2000);
+    }
 
     /* 这块插进来会把下面的图表容器压矮。echarts 的画布高度是 init 那一刻
        量出来的，容器后变矮它不会自己跟——不补这一下，横轴那排月份刻度会被
@@ -1978,20 +1985,24 @@
             '<span style="color:' + p.text2 + '">' + it.seriesName + '</span>' +
             '<b style="margin-left:auto;font-variant-numeric:tabular-nums">' + fmtYuan(v) + '</b></div>';
         }).join('');
-        /* 同比：把去年同月的支出/收入补一行，比完还能直接看到基数是多少 */
+        /* 同比：把去年同月的支出/收入补一行，比完还能直接看到基数是多少。
+           v1.18.0 隐私：范围是「支出」时不提收入、也不提结余。 */
+        var expOnly = state.trendScope === 'expense';
         var yoyLine = '';
         if (yoyMap) {
           var ly = yoyMap[row.key - 12];
           yoyLine = ly
             ? '<div style="margin-top:4px;padding-top:4px;border-top:1px dashed ' + p.border +
-              ';color:' + p.muted + '">去年同月 支出 ' + fmtYuan(ly.e) + ' · 收入 ' + fmtYuan(ly.i) + '</div>'
+              ';color:' + p.muted + '">去年同月 支出 ' + fmtYuan(ly.e) +
+              (expOnly ? '' : ' · 收入 ' + fmtYuan(ly.i)) + '</div>'
             : '<div style="margin-top:4px;padding-top:4px;border-top:1px dashed ' + p.border +
               ';color:' + p.muted + '">去年同月无记录</div>';
         }
         return '<div style="font-weight:700;margin-bottom:5px">' + row.year + ' 年 ' + row.month + ' 月</div>' +
           body +
-          '<div style="margin-top:4px;padding-top:4px;border-top:1px dashed ' + p.border +
-          ';color:' + p.muted + '">结余 ' + fmtYuan(row.balance) + '</div>' + yoyLine;
+          (expOnly ? '' :
+            '<div style="margin-top:4px;padding-top:4px;border-top:1px dashed ' + p.border +
+            ';color:' + p.muted + '">结余 ' + fmtYuan(row.balance) + '</div>') + yoyLine;
       }
     });
     o.xAxis = catAxis(p, labels, {
@@ -2716,6 +2727,8 @@
 
   /* 结余变化：月度净额柱 + 累计结余曲线（双轴），一图看流速与存量 */
   function renderBalance(p) {
+    /* v1.18.0 隐私：趋势范围是「支出」时这张「结余变化」整卡隐藏 */
+    if (state.trendScope === 'expense') return;
     var rows = monthlyAgg(scopeRecords());
     var cum = cumulative(rows);
     var labels = rows.map(function (r) { return r.label; });
@@ -3630,7 +3643,26 @@
     el.textContent = (pct > 0 ? '▲ ' : pct < 0 ? '▼ ' : '＝ ') + Math.abs(pct).toFixed(1) + (unit || '%');
     el.title = '同比' + (pct > 0 ? '上升' : pct < 0 ? '下降' : '持平') + Math.abs(pct).toFixed(1) + '%';
   }
+  /* v1.18.0 隐私：统计页「月度收支趋势」范围切到支出时，全页只留支出。
+     总收入 / 净结余 / 储蓄率三格、结余变化图、社保与个税卡都直接隐藏，
+     不留 0、不留空壳 —— 截图分享支出时看不到任何收入信息。 */
+  function syncOverviewPrivacy() {
+    var exp = state.trendScope === 'expense';
+    var strip = document.querySelector('.stat-strip');
+    if (strip) strip.classList.toggle('is-exp-only', exp);
+    var cells = document.querySelectorAll('.stat-strip .stat-cell');
+    for (var i = 0; i < cells.length; i++) {
+      var j = cells[i].getAttribute('data-jump');
+      cells[i].hidden = exp && j !== 'expense';
+    }
+    var bal = $('chartBalance');
+    var balCard = bal && bal.closest ? bal.closest('.chart-card') : null;
+    if (balCard) balCard.hidden = exp;
+    var sal = document.querySelector('.pay-card');
+    if (sal) sal.hidden = exp;
+  }
   function renderKpis() {
+    syncOverviewPrivacy();
     var records = scopeRecords();
     var rows = monthlyAgg(records);
     var t = totalsOf(records);
@@ -3740,18 +3772,20 @@
     var cat = state.filters.category;
     var colors = catColors(p);
     var theme = document.documentElement.getAttribute('data-theme') || 'light';
+    var expOnly = state.filters.type === 'expense';
 
     /* 主类：换肤或换配色才重建。筛选切换时节点保持不动，滑块真正滑过去。
        配色自定义后按钮的 --c/--ink 必须跟着变，所以颜色本身也进签名。 */
     var colSig = colors.join(',') + '|' + p.income;
-    var mainSig = theme + '|' + p.primary + '|' + p.income + '|' + EXPENSE_CATS.join(',') + '|' + colSig;
+    var mainSig = theme + '|' + p.primary + '|' + p.income + '|' + EXPENSE_CATS.join(',') + '|' + colSig + '|' + state.filters.type;
     if (catBox.dataset.sig !== mainSig) {
       var html = '<span class="seg-ind" aria-hidden="true"></span>' +
         '<button type="button" data-cat="all" style="--c:' + p.primary + ';--ink:' + catInk(p, p.primary) + '">全部</button>';
       EXPENSE_CATS.forEach(function (c, i) {
         html += '<button type="button" data-cat="' + esc(c) + '" style="--c:' + colors[i] + ';--ink:' + catInk(p, colors[i]) + '">' + esc(c) + '</button>';
       });
-      html += '<button type="button" data-cat="收入" style="--c:' + p.income + ';--ink:' + catInk(p, p.income) + '">收入</button>';
+      /* v1.18.0 隐私：筛选到「支」时不摆「收入」分类按钮 */
+      if (!expOnly) html += '<button type="button" data-cat="收入" style="--c:' + p.income + ';--ink:' + catInk(p, p.income) + '">收入</button>';
       catBox.innerHTML = html;
       catBox.dataset.sig = mainSig;
     }
@@ -3808,7 +3842,8 @@
       }
       body += '</span>';
       sumBox.innerHTML = body;
-      sumBox.setAttribute('aria-label', label + '：支出 ' + fmtBig(expSum) + '，收入 ' + fmtBig(incSum) +
+      sumBox.setAttribute('aria-label', label + '：支出 ' + fmtBig(expSum) +
+        (incOn ? '，收入 ' + fmtBig(incSum) : '') +
         (avgTxt ? '，' + (expOn ? '支出' : '收入') + (state.scale === 'year' ? '月均 ' : '日均 ') + avgTxt : ''));
     }
     /* 「全部」时子类那一行本来是空的：这段空白改成最近 5 笔，
@@ -3822,10 +3857,14 @@
       var showRecent = (cat === 'all');
       strip.hidden = !showRecent;
       if (showRecent) {
-        var recs = sortedDesc(allRecords()).slice(0, 8);
+        /* v1.18.0 隐私：筛选到「支」时「最近」只挑支出，收入一笔都不露 */
+        var pool = expOnly
+          ? allRecords().filter(function (r) { return r.type !== 'income'; })
+          : allRecords();
+        var recs = sortedDesc(pool).slice(0, 8);
         /* v1.0.103：最近记录也接上异常高消费预警，和日历格子同一套口径
            （同分类近 6 月单笔均值 ×2.5、样本 <3 不判）。整段只算一次 amap。 */
-        var amap = anomalyMap(allRecords());
+        var amap = anomalyMap(pool);
         var rsig = recs.map(function (r) {
           return [r.id, r.date, r.amount, r.category, r.sub, r.note, r.type,
             catColor(p, r.category), anomalyLevel(r, amap)].join('|');
@@ -3860,7 +3899,7 @@
            一条横向滚动的条最多露 5~6 笔，想找前几天的记录只能去日历里翻。 */
         var rmore = $('rsMore');
         if (rmore) {
-          var totRecs = allRecords().length;
+          var totRecs = pool.length;
           rmore.hidden = !showRecent || !totRecs;
           rmore.innerHTML = '全部 <b>' + totRecs + '</b>';
           rmore.setAttribute('aria-label', '查看全部 ' + totRecs + ' 条记录');
@@ -4068,9 +4107,13 @@
   function openRecentPop() {
     var pop = ensureRecentPop(), btn = $('rsMore');
     var p = palette();
-    var all = sortedDesc(allRecords());
+    /* v1.18.0 隐私：筛选到「支」时，最近记录浮层也只列支出 */
+    var pool = state.filters.type === 'expense'
+      ? allRecords().filter(function (r) { return r.type !== 'income'; })
+      : allRecords();
+    var all = sortedDesc(pool);
     var recs = all.slice(0, 60);
-    var amap = anomalyMap(allRecords());
+    var amap = anomalyMap(pool);
     pop.innerHTML = '<div class="rp-head"><b>最近记录</b><i>共 ' + all.length + ' 笔' +
       (all.length > recs.length ? ' · 显示最近 ' + recs.length : '') + '</i>' +
       '<button type="button" class="rp-close" id="rpClose" aria-label="关闭">×</button></div>' +
@@ -4115,7 +4158,12 @@
     var def = posNum >= 0;
     var col = def ? p.income : p.expense;
     var txt = (def ? '+' : '−') + fmtChip(Math.abs(posNum));
-    var tip = '支出 ' + fmtYuan(de) + ' · 收入 ' + fmtYuan(di) + ' · 净额 ' + fmtYuan(posNum) + ' · ' + items.length + ' 笔';
+    /* v1.18.0 隐私：筛选到「支」时一整天只有支出：胶囊提示别再写「收入 ¥0 · 净额」，
+       分享支出截图不该带出收入口径的字样 */
+    var expOnly = state.filters.type === 'expense';
+    var tip = expOnly
+      ? '支出 ' + fmtYuan(de) + ' · ' + items.length + ' 笔'
+      : '支出 ' + fmtYuan(de) + ' · 收入 ' + fmtYuan(di) + ' · 净额 ' + fmtYuan(posNum) + ' · ' + items.length + ' 笔';
     var busy = items.length >= 3;
     return '<span class="cal-daysum' + (busy ? ' is-busy' : '') + '" style="--ds:' + col + ';--ds-ink:' + catInk(p, col) +
       '" role="img" aria-label="' + esc(tip) + '" title="' + esc(tip) + '">' +
@@ -4388,6 +4436,7 @@
       items.sort(sortByCat);
       var de = 0, di = 0;
       items.forEach(function (r) { if (r.type === 'income') di += r.amount; else de += r.amount; });
+      var expOnly = state.filters.type === 'expense';
       var tot = de + di, net = round(di - de);
       var cls = 'wk-col';
       if (key === today) cls += ' is-today';
@@ -4413,7 +4462,8 @@
           '<i class="wkb-in" style="width:' + (di / tot * 100).toFixed(1) + '%"></i>' : '') +
         '</div>' +
         '<span class="wk-foot-txt">' + (items.length
-          ? items.length + ' 笔 · 净 ' + (net >= 0 ? '+' : '−') + fmtChip(Math.abs(net))
+          ? (expOnly ? items.length + ' 笔'
+            : items.length + ' 笔 · 净 ' + (net >= 0 ? '+' : '−') + fmtChip(Math.abs(net)))
           : '暂无流水') + '</span>' +
         '</div>' +
         '<button type="button" class="cal-add" data-add="' + key + '" aria-label="在 ' + key + ' 新增">+</button>' +
@@ -4432,6 +4482,7 @@
   /* 天页「今日统计」：单列竖向五张卡，全部内联 SVG / CSS，带 hover 与点击跳日。
      近 7 日支出 / 今天花得多吗 / 还剩多少 / 当日分类构成 / 体重记录。 */
   function dayInsightsHTML(p, key, items, de) {
+    var expOnly = state.filters.type === 'expense';
     var byDate = {};
     allRecords().forEach(function (r) {
       if (r.type !== 'income') byDate[r.date] = (byDate[r.date] || 0) + r.amount;
@@ -4634,6 +4685,8 @@
       '"><i style="width:' + mLeftPct.toFixed(1) + '%"></i></div>' +
       '<div class="ir-note">已花 ' + fmtYuan(mtd) + ' · 近 6 月月均 ' + fmtYuan(monthBudget) +
       ' · 剩 ' + mLeftPct.toFixed(0) + '%</div>' +
+      /* v1.18.0 隐私：「本月剩余」「年度结余」都要拿收入当分母，筛选到支出时整段不渲染 */
+      (expOnly ? '' :
       '<div class="ir-line is-now"><span>本月剩余</span><b class="' + (mNow < 0 ? 'is-over' : '') + '">' +
       (mNow < 0 ? '超支 ' + fmtYuan(-mNow) : fmtYuan(mNow)) + '</b></div>' +
       '<div class="ir-bar is-now" data-tip="' + esc('本月剩余 ' + fmtYuan(mNow) + ' / 本月收 ' + fmtYuan(mInc) + ' · 剩 ' + mNowPct.toFixed(0) + '%') +
@@ -4647,14 +4700,15 @@
       '"><i style="width:' + yLeftPct.toFixed(1) + '%"></i></div>' +
       '<div class="ir-note">截至 ' + (d0.getMonth() + 1) + '/' + d0.getDate() +
       ' · 收 ' + compactY(yInc) + ' · 支 ' + compactY(yExp) +
-      ' · 存下 ' + yLeftPct.toFixed(0) + '%</div>' +
+      ' · 存下 ' + yLeftPct.toFixed(0) + '%</div>') +
       '</div>';
 
     return card('近 7 日支出', line7, 0, '',
         '<span class="ins-key">' + fmtYuan(de) + '</span>') +
       card('今天花得多吗', cmpCard, 1, '', cmpKey) +
       card('还剩多少', restCard, 2, '',
-        '<span class="ins-key' + (mNow < 0 ? ' is-over' : '') + '">' + fmtYuan(mNow) + '</span>') +
+        '<span class="ins-key' + ((expOnly ? mLeft : mNow) < 0 ? ' is-over' : '') + '">' +
+        fmtYuan(expOnly ? mLeft : mNow) + '</span>') +
       card('当日分类构成', catCard, 3, '',
         '<span class="ins-key">' + fmtYuan(catTotal) + '</span>') +
       card('体重记录', weightCard, 4, 'is-weight', weightKey);
@@ -4799,6 +4853,7 @@
       de += r.amount;
     });
     var net = di - de;
+    var expOnly = state.filters.type === 'expense';
 
     /* 当日明细：一个种类占一整行，行内把该类的每一笔做成可编辑的小胶囊 */
     var groups = {};
@@ -4858,6 +4913,7 @@
       var remain = Math.round(bud - mSum);
       var lastGap = -1;
       allRecords().forEach(function (r) {
+        if (expOnly && r.type === 'income') return;
         var dk = String(r.date || '');
         if (!dk || dk > key) return;
         var gd = Math.round((new Date(key + 'T00:00:00') - new Date(dk + 'T00:00:00')) / 86400000);
@@ -5015,7 +5071,7 @@
     /* 搜索 / 分类筛选只改 items（当日明细），「今日统计」用的是 allRecords 全量，
        所以签名里绝不能含 items / de / di —— 否则每敲一个字就重建一次、动画重播。
        数据真变化由 storeRev 捕捉，日期变化由 key 捕捉。 */
-    var insSig = [key, document.documentElement.getAttribute('data-theme'), storeRev].join('|');
+    var insSig = [key, document.documentElement.getAttribute('data-theme'), storeRev, expOnly ? 'e' : 'a'].join('|');
     var oldIns = box.querySelector('.day-ins-col .day-insights');
     var reuseIns = (oldIns && oldIns.getAttribute('data-sig') === insSig) ? oldIns : null;
     if (reuseIns && reuseIns.parentNode) reuseIns.parentNode.removeChild(reuseIns);
@@ -5049,13 +5105,16 @@
       '</div>' +
       '<div class="ds-hero-num">' +
       '<span class="ds-big"><b>' + d.getDate() + '</b><i>日</i></span>' +
-      '<span class="ds-net" style="--ds:' + (Math.abs(net) < .005 ? p.muted : net > 0 ? p.income : p.expense) + '">' +
-      '<span>当日净额</span><b>' + (net >= 0 ? '+' : '−') + fmtYuan(Math.abs(net)).slice(1) + '</b></span>' +
+      (expOnly
+        ? '<span class="ds-net" style="--ds:' + (de ? p.expense : p.muted) + '">' +
+          '<span>当日支出</span><b>' + fmtYuan(de) + '</b></span>'
+        : '<span class="ds-net" style="--ds:' + (Math.abs(net) < .005 ? p.muted : net > 0 ? p.income : p.expense) + '">' +
+          '<span>当日净额</span><b>' + (net >= 0 ? '+' : '−') + fmtYuan(Math.abs(net)).slice(1) + '</b></span>') +
       '</div>' +
       '</div>' +
       '</div>' +
-      '<div class="ds-meta"><div><span>支出</span><b class="c-expense">' + fmtYuan(de) + '</b></div>' +
-      '<div><span>收入</span><b class="c-income">' + fmtYuan(di) + '</b></div>' +
+      '<div class="ds-meta' + (expOnly ? ' is-exp-only' : '') + '"><div><span>支出</span><b class="c-expense">' + fmtYuan(de) + '</b></div>' +
+      (expOnly ? '' : '<div><span>收入</span><b class="c-income">' + fmtYuan(di) + '</b></div>') +
       '<div><span>笔数</span><b>' + items.length + '</b></div></div>' +
       quickHTML +
       weightHTML +
@@ -5065,7 +5124,7 @@
       '<div class="day-list-head">' +
       '<div><h3>当日明细' + (isToday ? '<span class="dl-today">今天</span>' : '') + '</h3><span>' + key + ' · 共 ' + items.length + ' 笔 · ' + order.length + ' 类</span></div>' +
       '<div class="dlh-sum"><span>支出 <b class="c-expense">' + fmtYuan(de) + '</b></span>' +
-      '<span>收入 <b class="c-income">' + fmtYuan(di) + '</b></span></div>' +
+      (expOnly ? '' : '<span>收入 <b class="c-income">' + fmtYuan(di) + '</b></span>') + '</div>' +
       '</div>' +
       '<div class="day-cat-list">' + catRowsHTML + '</div>' +
       '</div>' +
@@ -5154,6 +5213,9 @@
       if (state.ymSum !== autoMode) state.ymSum = autoMode;
       paintYmSumSeg();
     }
+    /* v1.18.0 隐私：筛选到支出时，即使之前手动选过「收入 / 结余」口径，
+       月小计也一律只按支出算，不让年历卡片露出收入或结余 */
+    var ymMode = state.filters.type === 'expense' ? 'expense' : state.ymSum;
     var today = todayStr();
     var html = '';
     for (var m = 1; m <= 12; m++) {
@@ -5185,9 +5247,9 @@
       var mde = monthDe[m] || 0, mid = monthDi[m] || 0;
       /* v1.11.4 #14：月小计按口径切成支 / 收 / 结余，默认仍是支出 */
       var msum = '';
-      if (state.ymSum === 'income') {
+      if (ymMode === 'income') {
         if (mid) msum = '<i class="c-income">+' + fmtBig(mid).slice(1) + '</i>';
-      } else if (state.ymSum === 'balance') {
+      } else if (ymMode === 'balance') {
         var bal = round(mid - mde);
         if (bal) msum = '<i class="' + (bal > 0 ? 'c-income' : 'c-expense') + '">' +
           (bal > 0 ? '+' : '−') + fmtBig(Math.abs(bal)).slice(1) + '</i>';
@@ -5233,9 +5295,10 @@
     }
     return cnt ? round(sum / cnt) : 0;
   }
-  function lastEntryGapText() {
+  function lastEntryGapText(expOnly) {
     var key = todayStr(), best = -1;
     allRecords().forEach(function (r) {
+      if (expOnly && r.type === 'income') return;
       var dk = String(r.date || '');
       if (!dk || dk > key) return;
       var g = Math.round((new Date(key + 'T00:00:00') - new Date(dk + 'T00:00:00')) / 86400000);
@@ -5245,7 +5308,7 @@
   }
   function calEmptyHint(scale) {
     var y = state.calMonth.year, m = state.calMonth.month;
-    var title, items, gap = lastEntryGapText();
+    var title, items, gap = lastEntryGapText(state.filters.type === 'expense');
     if (scale === 'year') {
       var prevY = 0, sum = 0, cnt = 0;
       for (var i = 1; i <= 12; i++) {
@@ -5278,8 +5341,12 @@
   function renderBoard() {
     var y = state.calMonth.year, m = state.calMonth.month;
     var ysb = $('ymSumBar');
-    if (ysb) ysb.hidden = state.scale !== 'year';
+    var expOnly = state.filters.type === 'expense';
+    /* 筛选到支出时年历的月小计口径只剩支出，整条口径切换条一起收起 */
+    if (ysb) ysb.hidden = state.scale !== 'year' || expOnly;
     var scopeAll = rangeRecords();
+    /* v1.18.0 隐私：筛选到「支」时，笔数 / 空态判断也只算支出，不暴露还有多少笔收入 */
+    if (expOnly) scopeAll = scopeAll.filter(function (r) { return r.type !== 'income'; });
     var board = boardRecords();
     var p = palette();
 
@@ -7745,8 +7812,14 @@
     });
     bindSeg($('trendScope'), 'data-scope', function (v) {
       state.trendScope = v;
-      /* 副标题由 renderTrend 统一写：范围 + 粒度两件事都在那儿，这里不再单独改 */
+      /* 副标题由 renderTrend 统一写：范围 + 粒度两件事都在那儿，这里不再单独改。
+         v1.18.0 隐私：切到支出时把总收入 / 净结余 / 储蓄率、结余变化、社保个税一起收起；
+         切回来再把 KPI 与结余图重新画出来。 */
+      renderKpis();
       renderTrend(palette());
+      renderBalance(palette());
+      var balEl = $('chartBalance');
+      if (charts.chartBalance && balEl && balEl.offsetWidth) charts.chartBalance.resize();
     });
     /* 消费日历的年份按钮跟着数据走：补进 2022 / 2023 之后不能再写死三年 */
     (function () {
@@ -8106,6 +8179,11 @@
         state.filters.category = 'all';
         state.filters.sub = 'all';
       }
+      /* v1.18.0 隐私：切到「支」时，若正停在「收入」分类就退回全部 */
+      if (v === 'expense' && state.filters.category === '收入') {
+        state.filters.category = 'all';
+        state.filters.sub = 'all';
+      }
       syncFilterUI(); renderBoard();
     });
     var chips = $('catChips');
@@ -8114,6 +8192,7 @@
       if (!b) return;
       /* v1.16.2：筛选方向变了，口径重新跟随，不把旧选择带到新筛选里。 */
       state.ymSumAuto = true;
+      if (state.filters.type === 'expense' && b.dataset.cat === '收入') return;
       state.filters.category = b.dataset.cat;
       state.filters.sub = 'all';
       if (state.filters.type === 'income' && b.dataset.cat !== 'all' && b.dataset.cat !== '收入') state.filters.type = 'all';
@@ -8127,6 +8206,7 @@
       if (c) {
       /* v1.16.2：筛选方向变了，口径重新跟随，不把旧选择带到新筛选里。 */
       state.ymSumAuto = true;
+        if (state.filters.type === 'expense' && c.dataset.cat === '收入') return;
         state.filters.category = c.dataset.cat;
         state.filters.sub = 'all';
         if (state.filters.type === 'income' && c.dataset.cat !== 'all' && c.dataset.cat !== '收入') state.filters.type = 'all';
