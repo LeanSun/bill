@@ -1638,6 +1638,15 @@ body.is-ov-dragging { user-select: none; cursor: grabbing; }
   .chart-donut .dm-table { min-width: 920px; }
   .chart-donut .dm-table col.dm-col-avg { width: 78px; }
   .chart-donut .dm-table col.dm-col-sum { width: 78px; }
+  /* v1.18.2：手机上只固定「分类」一列，月均 / 合计跟着月份一起横滑，免得占满半个屏 */
+  .chart-donut .dm-table thead .dm-avg,
+  .chart-donut .dm-table thead .dm-total,
+  .chart-donut .dm-table tbody .dm-avg,
+  .chart-donut .dm-table tfoot .dm-avg,
+  .chart-donut .dm-table tbody td.dm-total,
+  .chart-donut .dm-table tfoot td.dm-total:nth-child(3) {
+    position: static; left: auto;
+  }
   .chart-donut .dm-heat { height: 42px; padding: 0 7px; }
   .chart-donut .dm-heat b { font-size: var(--fs-md); }
   .ov-grid > .chart-card > .chart.chart-calendar { height: 300px !important; }
@@ -4105,8 +4114,10 @@ html[data-theme="dark"] .card:hover { border-color: color-mix(in srgb, var(--pri
    对表格单元格不生效。 */
 .dm-table {
   border-collapse: separate; border-spacing: 0;
-  width: 100%; min-width: 712px; table-layout: fixed;
-  margin-block: auto;
+  /* v1.18.2：不再随卡片无限拉宽 —— 封顶 1340px 居中，月份列收回 ~88px，
+     分享截图时长宽比更紧凑；卡片更窄时照旧 100% 铺满、低于 712px 横滑 */
+  width: 100%; max-width: 1340px; min-width: 712px; table-layout: fixed;
+  margin-block: auto; margin-inline: auto;
   font-size: var(--fs-xs); font-variant-numeric: tabular-nums;
   -webkit-user-select: none; user-select: none; caret-color: transparent;
 }
@@ -4119,7 +4130,8 @@ html[data-theme="dark"] .card:hover { border-color: color-mix(in srgb, var(--pri
 .dm-table.is-years td, .dm-table.is-years thead th { text-align: center; }
 .dm-table.is-years .dm-heat { justify-content: center; max-width: 260px; margin-inline: auto; }
 .dm-table.is-years .dm-cat, .dm-table.is-years .dm-corner { text-align: left; }
-/* 合计列比数据列略宽：十二个月累加出来的数字更长，不能和数据格一样窄 */
+/* 列序 v1.18.2：分类 | 月均 | 合计 | 月份…；合计列比月份列略宽，十二个月累加出来的数字更长。
+   1340px 封顶下 88 + 92 + 102 + 12×88 = 1338，月份列约 88px 刚好 */
 .dm-table col.dm-col-cat { width: 88px; }
 .dm-table col.dm-col-avg { width: 92px; }
 .dm-table col.dm-col-sum { width: 102px; }
@@ -4147,10 +4159,13 @@ html[data-theme="dark"] .card:hover { border-color: color-mix(in srgb, var(--pri
    色块却铺满整列，标签只有居中才落在色块中线上。年档（列＝年份）本来就是居中，两档至此一致。 */
 .dm-table thead tr.dm-mon th.dm-m { text-align: center; }
 .dm-table thead th:hover { color: var(--primary); }
+/* 表头汇总列跟分类格一起 sticky 在左（桌面三列；≤940px 只留分类列，见断点） */
 .dm-table thead .dm-total, .dm-table thead .dm-avg {
-  z-index: 4; background: var(--surface-2);
+  position: sticky; z-index: 4; background: var(--surface-2);
   cursor: default; vertical-align: middle;
 }
+.dm-table thead .dm-avg { left: 88px; }
+.dm-table thead .dm-total { left: 180px; border-right: 1px solid var(--border-strong); }
 /* 表头里的 12 根小柱：只占格子一半宽，柱高＝当月总额 ÷ 最贵那个月 */
 .dm-table thead tr.dm-barhead th {
   height: 54px; padding: 0 6px 6px; vertical-align: bottom;
@@ -4167,7 +4182,8 @@ html[data-theme="dark"] .card:hover { border-color: color-mix(in srgb, var(--pri
 }
 .dm-table thead tr.dm-barhead th:hover span { filter: saturate(1.18) brightness(1.06); }
 .dm-table .dm-cat {
-  position: sticky; left: 0; z-index: 2;
+  /* z 必须高过热力格里的 b（position:relative; z-index:2），否则横滑时数字会透到分类名上（v1.18.2 实测） */
+  position: sticky; left: 0; z-index: 3;
   background: var(--surface); text-align: left;
   font-size: var(--fs-md); font-weight: 700; color: var(--text-2);
   cursor: pointer; padding-right: 10px;
@@ -4248,19 +4264,26 @@ html[data-theme="dark"] .card:hover { border-color: color-mix(in srgb, var(--pri
 }
 .dm-dash { display: block; text-align: center; color: var(--muted); opacity: .7; font-size: var(--fs-sm); }
 .dm-table .dm-total { background: var(--surface-2); font-weight: 700; }
-.dm-table tbody .dm-total, .dm-table tfoot .dm-total:last-child {
-  border-left: 1px solid var(--border-strong);
+/* v1.18.2 汇总块（月均 + 合计）贴分类列固定在左：tbody 的 .dm-total 只有合计列；
+   tfoot 里第 3 格才是全表合计，后面的 .dm-total 是各月合计，不参与 sticky */
+.dm-table tbody td.dm-total,
+.dm-table tfoot td.dm-total:nth-child(3) {
+  position: sticky; left: 180px; z-index: 3;
+  border-right: 1px solid var(--border-strong);
 }
 .dm-table .dm-total b { font-size: var(--fs-lg); }
 /* v1.18.1 月均列：与合计同属汇总列（同底色、同分隔线），字号收一档、颜色退半档，
    读数上让合计先说话、月均跟在旁边做参照 */
 .dm-table .dm-avg { background: var(--surface-2); font-weight: 700; }
-.dm-table tbody .dm-avg, .dm-table tfoot .dm-avg { border-left: 1px solid var(--border-strong); }
+.dm-table tbody .dm-avg, .dm-table tfoot .dm-avg {
+  position: sticky; left: 88px; z-index: 3;
+  border-left: 1px solid var(--border-strong);
+}
 .dm-table td.dm-avg b { font-size: var(--fs-md); color: var(--text-2); }
 .dm-table tfoot td.dm-avg b { font-size: var(--fs-md); }
 /* 底部合计行压在数据列的位置上（列宽比合计列窄），字号收一档才放得下十二个月累加 */
 .dm-table tfoot td.dm-total b { font-size: var(--fs-md); }
-.dm-table tfoot td.dm-total:last-child b { font-size: var(--fs-lg); }
+.dm-table tfoot td.dm-total:nth-child(3) b { font-size: var(--fs-lg); }
 .dm-table tfoot th, .dm-table tfoot td {
   background: var(--surface-2); border-top: 1px solid var(--border-strong);
   border-bottom: 0; font-weight: 700; color: var(--text-2);
@@ -4269,6 +4292,13 @@ html[data-theme="dark"] .card:hover { border-color: color-mix(in srgb, var(--pri
 /* 选中的行 / 列：淡主色底垫在色块外面（td padding 那 3px 就是光晕），
    色块自己加一圈主色描边 —— 实色峰值块上不能再把字改成主色，会看不清 */
 .dm-table tr.is-on .dm-cat, .dm-table tr.is-on td { background: var(--primary-soft); }
+/* 左侧固定列不能透出横滑过来的色块：选中底在固定格上叠一层不透明底 */
+.dm-table tr.is-on .dm-cat {
+  background: linear-gradient(var(--primary-soft), var(--primary-soft)), var(--surface);
+}
+.dm-table tr.is-on td.dm-avg, .dm-table tr.is-on td.dm-total {
+  background: linear-gradient(var(--primary-soft), var(--primary-soft)), var(--surface-2);
+}
 .dm-table thead th.is-on, .dm-table td.is-on { background: var(--primary-soft); }
 .dm-table tr.is-on .dm-cat { color: var(--primary); }
 .dm-table tr.is-on .dm-heat, .dm-table td.is-on .dm-heat {

@@ -10,7 +10,7 @@
 
   /* 资源版本：本地静态页每次发布都得换 URL，否则浏览器会拿 max-age=600
      的旧副本 —— 改了样式/脚本却在页面上看不见，多半就是这一层。 */
-  var ASSET_V = '1.18.1';
+  var ASSET_V = '1.18.2';
 
   /* ---------------- 常量 ----------------
      SEED / 年份不再是脚本加载时就算好的常量：私人数据要等门禁脚本
@@ -2484,17 +2484,20 @@
     /* 表头第二行：按每列合计定高的一组迷你柱，与下面每一列严格对齐 ——
        热力块看「某个分类哪个月最烫」，这排柱看「哪个月整体最贵」 */
     var maxCol = Math.max.apply(null, colTotals.concat([1]));
+    /* v1.18.2：汇总列（月均 / 合计）挪到分类右边、月份前面，列序 = 分类 | 月均 | 合计 | 1月…。
+       截图只截左侧三列就能读全汇总，不必横跨十二个月；桌面端三列 sticky 留在左边。 */
     var h = '<div class="dm-wrap"><table class="dm-table' + (byYear ? ' is-years' : '') +
-      '"><colgroup><col class="dm-col-cat">' +
-      '<col span="' + cols.length + '"><col class="dm-col-avg"><col class="dm-col-sum"></colgroup>' +
+      '"><colgroup><col class="dm-col-cat"><col class="dm-col-avg"><col class="dm-col-sum">' +
+      '<col span="' + cols.length + '"></colgroup>' +
       '<thead><tr class="dm-mon">' +
       '<th class="dm-corner" rowspan="2">分类</th>' +
+      '<th class="dm-avg" rowspan="2" title="' + avgLabel + ' · 每个分类合计 ÷ ' + monthN + ' 个月">月均</th>' +
+      '<th class="dm-total" rowspan="2">合计</th>' +
       cols.map(function (m, k) {
         return '<th class="dm-m" data-mi="' + k + '" title="' + fullLabels[k] +
           ' · 合计 ' + fmtYuan(colTotals[k]) + '">' + labels[k] + '</th>';
       }).join('') +
-      '<th class="dm-avg" rowspan="2" title="' + avgLabel + ' · 每个分类合计 ÷ ' + monthN + ' 个月">月均</th>' +
-      '<th class="dm-total" rowspan="2">合计</th></tr><tr class="dm-barhead">' +
+      '</tr><tr class="dm-barhead">' +
       colTotals.map(function (t, k) {
         /* 空列不画柱 —— 给它 3px 的保底高度反而像「有记录」 */
         var bar = t ? '<span style="height:' +
@@ -2505,14 +2508,16 @@
     cats.forEach(function (c) {
       h += '<tr data-cat="' + esc(c) + '"><th class="dm-cat"><span class="dm-dot" style="--dot:' +
         colors[idx[c]] + '"></span>' + esc(c) + '</th>';
+      h += avgTd(catAvg[c], c) + sumTd(catTotals[c], grand ? catTotals[c] / grand * 100 : 0);
       cols.forEach(function (m, k) { h += heatTd(inRange[m][c] || 0, c, k); });
-      h += avgTd(catAvg[c], c) + sumTd(catTotals[c], grand ? catTotals[c] / grand * 100 : 0) + '</tr>';
+      h += '</tr>';
     });
     h += '</tbody><tfoot><tr><th class="dm-cat">合计</th>';
+    h += avgTd(grand / monthN, '') + sumTd(grand, 100);
     cols.forEach(function (m, k) {
       h += sumTd(colTotals[k], grand ? colTotals[k] / grand * 100 : 0);
     });
-    h += avgTd(grand / monthN, '') + sumTd(grand, 100) + '</tr></tfoot></table></div>';
+    h += '</tr></tfoot></table></div>';
     el.innerHTML = h;
 
     var sub = $('donutSub');
@@ -2568,10 +2573,11 @@
           n.classList.add('is-on');
         });
         Array.prototype.forEach.call(el.querySelectorAll('tbody tr'), function (row) {
-          var td = row.children[k + 1];
+          /* v1.18.2 列序：0 分类、1 月均、2 合计，月份从第 3 格起 */
+          var td = row.children[k + 3];
           if (td) td.classList.add('is-on');
         });
-        var ft = el.querySelector('tfoot tr').children[k + 1];
+        var ft = el.querySelector('tfoot tr').children[k + 3];
         if (ft) ft.classList.add('is-on');
         var top = cats.slice().sort(function (a, b) {
           return (inRange[cols[k]][b] || 0) - (inRange[cols[k]][a] || 0);
