@@ -10,7 +10,7 @@
 
   /* 资源版本：本地静态页每次发布都得换 URL，否则浏览器会拿 max-age=600
      的旧副本 —— 改了样式/脚本却在页面上看不见，多半就是这一层。 */
-  var ASSET_V = '1.18.3';
+  var ASSET_V = '1.18.4';
 
   /* ---------------- 常量 ----------------
      SEED / 年份不再是脚本加载时就算好的常量：私人数据要等门禁脚本
@@ -2429,10 +2429,18 @@
     cats.forEach(function (c) {
       catTotals[c] = cols.reduce(function (a, m) { return a + (inRange[m][c] || 0); }, 0);
     });
-    /* v1.18.1：每个分类的年度月平均 = 该分类合计 ÷ 表内月份数。
-       单年档列就是 12 个月，÷ 12；「全部」档列是年份，÷ 年数 × 12，两档同一口径。 */
-    var monthN = Math.max(1, byYear ? cols.length * 12 : 12);
-    var avgLabel = byYear ? '全期月均' : state.donutYear + ' 年月均';
+    /* v1.18.4：月均只摊到「已经过完的月份」—— 看今年时还没到的月份不参与除数
+       （今天 4 月就 ÷ 4，不再 ÷ 12）；往年整年 ÷ 12；「全部」档把每年各自已过月份加起来。 */
+    var nowD = new Date(), curY = nowD.getFullYear(), curM = nowD.getMonth() + 1;
+    var passedMonths = function (y) {
+      return y < curY ? 12 : (y === curY ? curM : 0);
+    };
+    var monthN = byYear
+      ? cols.reduce(function (a, y) { return a + passedMonths(Number(y)); }, 0)
+      : passedMonths(Number(state.donutYear));
+    monthN = Math.max(1, monthN);
+    var avgLabel = byYear ? '全期月均'
+      : (Number(state.donutYear) === curY ? '今年月均（仅计已过 ' + curM + ' 个月）' : state.donutYear + ' 年月均');
     var catAvg = {};
     cats.forEach(function (c) { catAvg[c] = catTotals[c] / monthN; });
     var labels = cols.map(function (m) {
