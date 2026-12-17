@@ -10,7 +10,7 @@
 
   /* 资源版本：本地静态页每次发布都得换 URL，否则浏览器会拿 max-age=600
      的旧副本 —— 改了样式/脚本却在页面上看不见，多半就是这一层。 */
-  var ASSET_V = '1.18.2';
+  var ASSET_V = '1.18.3';
 
   /* ---------------- 常量 ----------------
      SEED / 年份不再是脚本加载时就算好的常量：私人数据要等门禁脚本
@@ -2486,7 +2486,10 @@
     var maxCol = Math.max.apply(null, colTotals.concat([1]));
     /* v1.18.2：汇总列（月均 / 合计）挪到分类右边、月份前面，列序 = 分类 | 月均 | 合计 | 1月…。
        截图只截左侧三列就能读全汇总，不必横跨十二个月；桌面端三列 sticky 留在左边。 */
-    var h = '<div class="dm-wrap"><table class="dm-table' + (byYear ? ' is-years' : '') +
+    /* v1.18.3：表格 height:100% 吃满卡片高度，多余高度摊给 tbody 行。但 1～3 个分类有数时
+       行数太少，拉满会把单行撑成一块巨砖 —— 稀疏档退回自然行高、整表垂直居中 */
+    var sparse = cats.length < 4 ? ' is-sparse' : '';
+    var h = '<div class="dm-wrap"><table class="dm-table' + (byYear ? ' is-years' : '') + sparse +
       '"><colgroup><col class="dm-col-cat"><col class="dm-col-avg"><col class="dm-col-sum">' +
       '<col span="' + cols.length + '"></colgroup>' +
       '<thead><tr class="dm-mon">' +
