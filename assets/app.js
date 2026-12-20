@@ -10,7 +10,7 @@
 
   /* 资源版本：本地静态页每次发布都得换 URL，否则浏览器会拿 max-age=600
      的旧副本 —— 改了样式/脚本却在页面上看不见，多半就是这一层。 */
-  var ASSET_V = '1.18.5';
+  var ASSET_V = '1.18.6';
 
   /* ---------------- 常量 ----------------
      SEED / 年份不再是脚本加载时就算好的常量：私人数据要等门禁脚本
@@ -4508,7 +4508,73 @@
     }
   }
 
-  /* 天页「今日统计」：单列竖向六张卡，全部内联 SVG / CSS，带 hover 与点击跳日。
+  /* 同期对比（v1.18.6 起放到「当日明细」下方，占满中栏宽度）：本月 1 号～查看日已花，
+     对到上月同日、以及前六个月各月「同一天为止」该月已花多少（不摊满月，也不拿收入进来）。
+     每月都只累到 min(查看日号, 当月天数)：31 号看 2 月只算到 28/29 号。 */
+  function dayCompHTML(key) {
+    var byDate = {};
+    allRecords().forEach(function (r) {
+      if (r.type !== 'income') byDate[r.date] = (byDate[r.date] || 0) + r.amount;
+    });
+    var d0 = new Date(key + 'T00:00:00');
+    var comp = [];
+    for (var co = 6; co >= 0; co--) {
+      var cm0 = new Date(d0.getFullYear(), d0.getMonth() - co, 1);
+      var cmDim = new Date(cm0.getFullYear(), cm0.getMonth() + 1, 0).getDate();
+      var cmUp = Math.min(d0.getDate(), cmDim), cmSum = 0;
+      for (var cdd = 1; cdd <= cmUp; cdd++) {
+        cmSum += round(byDate[dateKey(new Date(cm0.getFullYear(), cm0.getMonth(), cdd))] || 0);
+      }
+      comp.push({ d: cm0, sum: cmSum, upto: cmUp });
+    }
+    var curCmp = comp[comp.length - 1], lastCmp = comp[comp.length - 2];
+    /* 前 6 月均值只用有支出的月份：刚记账的几个月，空月按 0 算会把均值拉太低 */
+    var priorVals = comp.slice(0, 6).map(function (x) { return x.sum; }).filter(function (v) { return v > 0; });
+    var priorAvg = priorVals.length
+      ? priorVals.reduce(function (a, b) { return a + b; }, 0) / priorVals.length : 0;
+    function cmpPct(v, base) {
+      if (!(base > 0)) return { txt: '—', cls: 'is-none' };
+      var pct = (v - base) / base * 100;
+      if (Math.abs(pct) < .05) return { txt: '持平', cls: '' };
+      return { txt: (pct > 0 ? '+' : '−') + Math.abs(pct).toFixed(0) + '%', cls: pct > 0 ? 'is-up' : 'is-down' };
+    }
+    function shortY(v) {
+      return v >= 10000 ? '¥' + (v / 10000).toFixed(v >= 100000 ? 0 : 1) + '万' : fmtBig(v);
+    }
+    var cmpMax = comp.reduce(function (m, x) { return x.sum > m ? x.sum : m; }, 0) || 1;
+    var cmpBars = comp.map(function (x, i) {
+      var isCur = i === comp.length - 1;
+      var hgt = Math.max(3, x.sum / cmpMax * 100);
+      var rel = isCur ? null : cmpPct(x.sum, curCmp.sum);
+      var tipTxt = x.sum > 0
+        ? (x.d.getFullYear() + ' 年 ' + (x.d.getMonth() + 1) + ' 月 1–' + x.upto + ' 日已花 ' +
+          shortY(x.sum) + (rel && rel.txt !== '—' ? ' · 较本月 ' + rel.txt : ''))
+        : (x.d.getFullYear() + ' 年 ' + (x.d.getMonth() + 1) + ' 月 1–' + x.upto + ' 日无支出记录');
+      var target = isCur ? '' : dateKey(new Date(x.d.getFullYear(), x.d.getMonth(), x.upto));
+      return '<button type="button" class="ins-cmp-col' + (isCur ? ' is-cur' : '') + '"' +
+        (target ? ' data-jump-day="' + target + '"' : '') +
+        ' data-tip="' + esc(tipTxt) + '" aria-label="' + esc(tipTxt) + '">' +
+        '<b style="height:' + hgt.toFixed(1) + '%"></b>' +
+        '<span>' + (isCur ? '本月' : (x.d.getMonth() + 1) + '<i>月</i>') + '</span></button>';
+    }).join('');
+    var lastRel = cmpPct(curCmp.sum, lastCmp.sum);
+    var avgRel = cmpPct(curCmp.sum, priorAvg);
+    return '<div class="day-cmp">' +
+      '<div class="day-cmp-head">' +
+      '<div><h4>同期对比</h4><span class="day-cmp-sub">各月同期 · 至 ' + (d0.getMonth() + 1) + '/' + d0.getDate() + '</span></div>' +
+      '<b class="day-cmp-key"><i>本月同期</i>' + fmtYuan(curCmp.sum) + '</b>' +
+      '</div>' +
+      '<div class="ins-cmp">' +
+      '<div class="ins-cmp-bars">' + cmpBars + '</div>' +
+      '<div class="ins-cmp-foot">' +
+      '<span data-tip="' + esc('上月 1–' + lastCmp.upto + ' 日已花 ' + shortY(lastCmp.sum)) + '">上月 <b>' + shortY(lastCmp.sum) + '</b>' +
+      '<em class="' + lastRel.cls + '">' + lastRel.txt + '</em></span>' +
+      '<span data-tip="' + esc('前 6 个月里 ' + priorVals.length + ' 个月有支出，按 ' + priorVals.length + ' 个月平均') + '">前6月均 <b>' + shortY(priorAvg) + '</b>' +
+      '<em class="' + avgRel.cls + '">' + avgRel.txt + '</em></span>' +
+      '</div></div></div>';
+  }
+
+  /* 天页「今日统计」：单列竖向五张卡，全部内联 SVG / CSS，带 hover 与点击跳日。
      近 7 日支出 / 今天花得多吗 / 还剩多少 / 当日分类构成 / 体重记录。 */
   function dayInsightsHTML(p, key, items, de) {
     var expOnly = state.filters.type === 'expense';
@@ -4654,62 +4720,6 @@
       ? '<div class="ins-stack">' + stack + '</div><div class="ins-legend">' + legend + '</div>'
       : '<div class="ins-none">今天还没有支出分类</div>';
 
-    /* 6) 同期对比：本月 1 号～查看日已花，对到上月同日、以及前六个月
-       各月「同一天为止」该月已花多少（不摊满月，也不拿收入进来）。
-       每月都只累到 min(查看日号, 当月天数)：31 号看 2 月只算到 28/29 号。 */
-    var comp = [];
-    for (var co = 6; co >= 0; co--) {
-      var cm0 = new Date(d0.getFullYear(), d0.getMonth() - co, 1);
-      var cmDim = new Date(cm0.getFullYear(), cm0.getMonth() + 1, 0).getDate();
-      var cmUp = Math.min(d0.getDate(), cmDim), cmSum = 0;
-      for (var cdd = 1; cdd <= cmUp; cdd++) {
-        cmSum += round(byDate[dateKey(new Date(cm0.getFullYear(), cm0.getMonth(), cdd))] || 0);
-      }
-      comp.push({ d: cm0, sum: cmSum, upto: cmUp });
-    }
-    var curCmp = comp[comp.length - 1], lastCmp = comp[comp.length - 2];
-    /* 前 6 月均值只用有支出的月份：刚记账的几个月，空月按 0 算会把均值拉太低 */
-    var priorVals = comp.slice(0, 6).map(function (x) { return x.sum; }).filter(function (v) { return v > 0; });
-    var priorAvg = priorVals.length
-      ? priorVals.reduce(function (a, b) { return a + b; }, 0) / priorVals.length : 0;
-    function cmpPct(v, base) {
-      if (!(base > 0)) return { txt: '—', cls: 'is-none' };
-      var pct = (v - base) / base * 100;
-      if (Math.abs(pct) < .05) return { txt: '持平', cls: '' };
-      return { txt: (pct > 0 ? '+' : '−') + Math.abs(pct).toFixed(0) + '%', cls: pct > 0 ? 'is-up' : 'is-down' };
-    }
-    function shortY(v) {
-      return v >= 10000 ? '¥' + (v / 10000).toFixed(v >= 100000 ? 0 : 1) + '万' : fmtBig(v);
-    }
-    var cmpMax = comp.reduce(function (m, x) { return x.sum > m ? x.sum : m; }, 0) || 1;
-    var cmpBars = comp.map(function (x, i) {
-      var isCur = i === comp.length - 1;
-      var hgt = Math.max(3, x.sum / cmpMax * 100);
-      var rel = isCur ? null : cmpPct(x.sum, curCmp.sum);
-      var tipTxt = x.sum > 0
-        ? (x.d.getFullYear() + ' 年 ' + (x.d.getMonth() + 1) + ' 月 1–' + x.upto + ' 日已花 ' +
-          shortY(x.sum) + (rel && rel.txt !== '—' ? ' · 较本月 ' + rel.txt : ''))
-        : (x.d.getFullYear() + ' 年 ' + (x.d.getMonth() + 1) + ' 月 1–' + x.upto + ' 日无支出记录');
-      var target = isCur ? '' : dateKey(new Date(x.d.getFullYear(), x.d.getMonth(), x.upto));
-      return '<button type="button" class="ins-cmp-col' + (isCur ? ' is-cur' : '') + '"' +
-        (target ? ' data-jump-day="' + target + '"' : '') +
-        ' data-tip="' + esc(tipTxt) + '" aria-label="' + esc(tipTxt) + '">' +
-        '<b style="height:' + hgt.toFixed(1) + '%"></b>' +
-        '<span>' + (isCur ? '本月' : (x.d.getMonth() + 1) + '<i>月</i>') + '</span></button>';
-    }).join('');
-    var lastRel = cmpPct(curCmp.sum, lastCmp.sum);
-    var avgRel = cmpPct(curCmp.sum, priorAvg);
-    var compCard =
-      '<div class="ins-cmp">' +
-      '<div class="ins-cmp-cap">各月同期 · 至 ' + (d0.getMonth() + 1) + '/' + d0.getDate() + '</div>' +
-      '<div class="ins-cmp-bars">' + cmpBars + '</div>' +
-      '<div class="ins-cmp-foot">' +
-      '<span data-tip="' + esc('上月 1–' + lastCmp.upto + ' 日已花 ' + shortY(lastCmp.sum)) + '">上月 <b>' + shortY(lastCmp.sum) + '</b>' +
-      '<em class="' + lastRel.cls + '">' + lastRel.txt + '</em></span>' +
-      '<span data-tip="' + esc('前 6 个月里 ' + priorVals.length + ' 个月有支出，按 ' + priorVals.length + ' 个月平均') + '">前6月均 <b>' + shortY(priorAvg) + '</b>' +
-      '<em class="' + avgRel.cls + '">' + avgRel.txt + '</em></span>' +
-      '</div></div>';
-
     /* 5) 体重记录：一条读数 + 一个变化量 + 一条迷你线。
        以前是「大数字 / 一行灰字 / 线飘在右边」三块各说各的，
        现在收成三层：读数与变化量对齐、线独占一行、底下补区间。 */
@@ -4791,14 +4801,12 @@
     return card('近 7 日支出', line7, 0, '',
         '<span class="ins-key">' + fmtYuan(de) + '</span>') +
       card('今天花得多吗', cmpCard, 1, '', cmpKey) +
-      card('同期对比', compCard, 2, '',
-        '<span class="ins-key">' + fmtYuan(curCmp.sum) + '</span>') +
-      card('还剩多少', restCard, 3, '',
+      card('还剩多少', restCard, 2, '',
         '<span class="ins-key' + ((expOnly ? mLeft : mNow) < 0 ? ' is-over' : '') + '">' +
         fmtYuan(expOnly ? mLeft : mNow) + '</span>') +
-      card('当日分类构成', catCard, 4, '',
+      card('当日分类构成', catCard, 3, '',
         '<span class="ins-key">' + fmtYuan(catTotal) + '</span>') +
-      card('体重记录', weightCard, 5, 'is-weight', weightKey);
+      card('体重记录', weightCard, 4, 'is-weight', weightKey);
   }
 
   /* 左栏内容随当天分类数变化：先按紧凑排版，仍超高就整体等比缩小，
@@ -5214,9 +5222,10 @@
       (expOnly ? '' : '<span>收入 <b class="c-income">' + fmtYuan(di) + '</b></span>') + '</div>' +
       '</div>' +
       '<div class="day-cat-list">' + catRowsHTML + '</div>' +
+      dayCompHTML(key) +
       '</div>' +
       '<div class="day-ins-col">' +
-      '<div class="ins-title"><h3>今日统计</h3><span>六张小图，看今天处在什么位置</span></div>' +
+      '<div class="ins-title"><h3>今日统计</h3><span>五张小图，看今天处在什么位置</span></div>' +
       '<div class="day-insights" data-sig="' + esc(insSig) + '"' + (reuseIns ? ' data-static="1"' : '') + '>' +
       (reuseIns ? '' : dayInsightsHTML(p, key, items, de)) + '</div>' +
       '</div>';

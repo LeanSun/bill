@@ -1815,11 +1815,11 @@ html[data-theme="dark"] .ds-quick select, html[data-theme="dark"] .field select 
 .dq-error { font-size: var(--fs-3xs); }
 
 .day-ins-col { overflow: auto; }
-/* 五张卡单列竖排：行高给一个下限（100px）后按内容自己长，
-   不再拿"五行均分"去压 —— 压到 108 时「还剩多少」最后一行刚好被裁掉 */
+/* 五张卡单列竖排：行高下限 100px，上限 1fr —— 同期对比搬走后右栏空出约 130px，
+   五张卡均分把这块高度吃满，不再在底部留一大条空白；矮屏装不下时退回 100px 并由右栏滚动 */
 .day-insights {
-  flex: 0 0 auto; gap: 6px; align-content: start;
-  grid-auto-rows: minmax(100px, auto);
+  flex: 1 1 auto; min-height: 0; gap: 6px; align-content: stretch;
+  grid-auto-rows: minmax(max-content, 1fr);
 }
 .ins-card { min-height: 0; overflow: hidden; padding: 7px 11px 8px; }
 .ins-card h4 { margin: 0 0 5px; font-size: var(--fs-xs); }
@@ -1832,7 +1832,7 @@ html[data-theme="dark"] .ds-quick select, html[data-theme="dark"] .field select 
 @media (max-width: 940px) {
   .day-side { overflow: auto; }
   .ds-inner { transform: none !important; width: 100% !important; }
-  .day-insights { flex: 0 0 auto; grid-template-rows: none; }
+  .day-insights { flex: 0 0 auto; grid-template-rows: none; grid-auto-rows: minmax(100px, auto); }
   .day-ins-col { overflow: auto; }
   .ins-card { overflow: visible; }
 }
@@ -3713,10 +3713,21 @@ html[data-theme="dark"] .ins-rest .ir-bar.is-year i {
 .iw-foot { flex: 0 0 auto; }
 .ins-legend b { font-variant-numeric: tabular-nums; }
 
-/* 同期对比（天页第 6 张卡）：前六个月 + 本月共七根柱，柱高 = 该月 1 号至查看日累计；
+/* 同期对比（v1.18.6 移到当日明细下方，占满中栏宽度）：
+   前六个月 + 本月共七根柱，柱高 = 该月 1 号至查看日累计；
    本月用主色高亮，其余浅主色；脚注给出上月同日与前 6 月均（只算有支出的月份） */
+.day-cmp {
+  flex: 0 0 auto; padding: 11px 14px 10px; border-radius: var(--radius-sm);
+  background: var(--surface-2); border: 1px solid var(--border);
+  display: flex; flex-direction: column; gap: 8px; min-width: 0;
+}
+.day-cmp-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.day-cmp-head > div { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.day-cmp-head h4 { margin: 0; font-size: var(--fs-xs); font-weight: 700; color: var(--text-2); }
+.day-cmp-sub { font-size: var(--fs-2xs); color: var(--muted); }
+.day-cmp-key { font-size: var(--fs-lg); font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.day-cmp-key i { font-style: normal; font-size: var(--fs-2xs); font-weight: 600; color: var(--muted); margin-right: 6px; }
 .ins-cmp { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-.ins-cmp-cap { font-size: var(--fs-3xs); color: var(--muted); line-height: 1.15; }
 .ins-cmp-bars { display: flex; align-items: flex-end; gap: 6px; height: 50px; }
 .ins-cmp-col { flex: 1 1 0; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; padding: 0; }
 .ins-cmp-col b { display: block; width: 100%; max-width: 22px; border-radius: var(--radius-xs) var(--radius-xs) 2px 2px; background: color-mix(in srgb, var(--primary) 26%, var(--surface)); transition: background-color .2s, transform .2s var(--ease); transform-origin: bottom; }
@@ -3731,6 +3742,13 @@ html[data-theme="dark"] .ins-rest .ir-bar.is-year i {
 .ins-cmp-foot em.is-up { color: var(--income); }
 .ins-cmp-foot em.is-down { color: var(--expense); }
 .ins-cmp-foot em.is-none { color: var(--muted); }
+/* 中栏宽卡：柱随栏宽撑开，间距与字号放大一档；窄屏规则在底部 ≤620px 里收回 */
+.day-cmp .ins-cmp { gap: 6px; }
+.day-cmp .ins-cmp-bars { height: 86px; gap: 14px; }
+.day-cmp .ins-cmp-col { gap: 6px; }
+.day-cmp .ins-cmp-col b { max-width: 44px; border-radius: var(--radius-xs) var(--radius-xs) 3px 3px; }
+.day-cmp .ins-cmp-col span { font-size: var(--fs-2xs); }
+.day-cmp .ins-cmp-foot { font-size: var(--fs-2xs); gap: 3px 18px; }
 
 /* ---- 4. 最近记录：保持单行，压缩胶囊让 8 条尽量全露 ------------ */
 .rs-list { gap: 5px; }
@@ -5350,8 +5368,8 @@ html[data-theme="dark"] .de-cats { background: var(--surface); }
       · 表单：金额与「保存这笔」原本各占一行，合计 94px；并排后 42px（-52px）
       · 三格数字再薄 5px
    砍完 save.bottom ≈ 746、体重底边 ≈ 768，都在地址栏之上。
-   「今日统计」同时改成两列：近 7 日 | 同期对比、体重 | 今天花得多吗、
-   还剩多少与当日分类各通栏 —— 用 order 排，桌面那套 DOM 顺序原样不动。
+   「今日统计」同时改成两列：近 7 日 | 体重、今天花得多吗 | 当日分类、
+   还剩多少通栏 —— 用 order 排，桌面那套 DOM 顺序原样不动。
    ================================================================== */
 @media (max-width: 620px) {
   .ds-inner .ds-hero .ds-dow { min-height: 58px; }
@@ -5367,13 +5385,18 @@ html[data-theme="dark"] .de-cats { background: var(--surface); }
 
   .day-insights { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .day-insights .ins-card { padding: 9px 10px 8px; }
+  /* 五卡两列：近 7 日 | 体重、今天花得多吗 | 当日分类、还剩多少通栏 */
   .day-insights .ins-card:nth-child(1) { order: 1; }
-  .day-insights .ins-card:nth-child(3) { order: 2; }
-  .day-insights .ins-card:nth-child(6) { order: 3; }
-  .day-insights .ins-card:nth-child(2) { order: 4; }
-  .day-insights .ins-card:nth-child(4) { order: 5; grid-column: 1 / -1; }
-  .day-insights .ins-card:nth-child(5) { order: 6; grid-column: 1 / -1; }
-  .ins-cmp-bars { gap: 3px; height: 46px; }
+  .day-insights .ins-card:nth-child(5) { order: 2; }
+  .day-insights .ins-card:nth-child(2) { order: 3; }
+  .day-insights .ins-card:nth-child(4) { order: 4; }
+  .day-insights .ins-card:nth-child(3) { order: 5; grid-column: 1 / -1; }
+  /* 窄屏的同期对比卡回到窄卡尺寸 */
+  .day-cmp { padding: 10px 11px 9px; gap: 6px; }
+  .day-cmp .ins-cmp-bars { gap: 4px; height: 56px; }
+  .day-cmp .ins-cmp-col b { max-width: 30px; }
+  .day-cmp .ins-cmp-col span { font-size: var(--fs-3xs); }
+  .day-cmp .ins-cmp-foot { font-size: var(--fs-3xs); gap: 2px 10px; }
   /* 窄卡半宽时每根柱只有 17px，刚才的「初」字省掉只写数字，月份保留两字不挤到邻居 */
   .ins-cmp-col span i { display: none; }
   /* 半宽之后七根柱子只剩 18px 一根，日号那行字会顶出去 */
