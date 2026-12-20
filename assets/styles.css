@@ -3713,13 +3713,14 @@ html[data-theme="dark"] .ins-rest .ir-bar.is-year i {
 .iw-foot { flex: 0 0 auto; }
 .ins-legend b { font-variant-numeric: tabular-nums; }
 
-/* 同期对比（v1.18.6 移到当日明细下方，占满中栏宽度）：
-   前六个月 + 本月共七根柱，柱高 = 该月 1 号至查看日累计；
-   本月用主色高亮，其余浅主色；脚注给出上月同日与前 6 月均（只算有支出的月份） */
+/* 同期对比（v1.18.7 改版）：两张对比卡 + 一条近 7 月走势。
+   卡内「本月」与参照各一根横条，两张卡共用同一把尺；右上角药丸写涨跌与省/多花金额 */
 .day-cmp {
-  flex: 0 0 auto; padding: 11px 14px 10px; border-radius: var(--radius-sm);
+  flex: 0 0 auto; padding: 11px 14px 12px; border-radius: var(--radius-sm);
   background: var(--surface-2); border: 1px solid var(--border);
-  display: flex; flex-direction: column; gap: 8px; min-width: 0;
+  display: flex; flex-direction: column; gap: 9px; min-width: 0;
+  /* 941–1100 三栏时中栏只剩 240–340px：容器查询按卡片自己宽决定单/双列 */
+  container: dayc / inline-size;
 }
 .day-cmp-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .day-cmp-head > div { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
@@ -3727,28 +3728,92 @@ html[data-theme="dark"] .ins-rest .ir-bar.is-year i {
 .day-cmp-sub { font-size: var(--fs-2xs); color: var(--muted); }
 .day-cmp-key { font-size: var(--fs-lg); font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .day-cmp-key i { font-style: normal; font-size: var(--fs-2xs); font-weight: 600; color: var(--muted); margin-right: 6px; }
-.ins-cmp { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-.ins-cmp-bars { display: flex; align-items: flex-end; gap: 6px; height: 50px; }
-.ins-cmp-col { flex: 1 1 0; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; padding: 0; }
-.ins-cmp-col b { display: block; width: 100%; max-width: 22px; border-radius: var(--radius-xs) var(--radius-xs) 2px 2px; background: color-mix(in srgb, var(--primary) 26%, var(--surface)); transition: background-color .2s, transform .2s var(--ease); transform-origin: bottom; }
-.ins-cmp-col:hover b { background: var(--primary); transform: scaleY(1.06); }
-.ins-cmp-col.is-cur b { background: var(--primary); }
-.ins-cmp-col span { font-size: var(--fs-3xs); color: var(--muted); white-space: nowrap; line-height: 1.05; }
-.ins-cmp-col span i { font-style: normal; }
-.ins-cmp-col.is-cur span { color: var(--primary); font-weight: 700; }
-.ins-cmp-foot { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: var(--fs-3xs); color: var(--muted); line-height: 1.3; }
-.ins-cmp-foot b { color: var(--text-2); font-weight: 700; font-variant-numeric: tabular-nums; }
-.ins-cmp-foot em { font-style: normal; font-weight: 700; margin-left: 2px; }
-.ins-cmp-foot em.is-up { color: var(--income); }
-.ins-cmp-foot em.is-down { color: var(--expense); }
-.ins-cmp-foot em.is-none { color: var(--muted); }
-/* 中栏宽卡：柱随栏宽撑开，间距与字号放大一档；窄屏规则在底部 ≤620px 里收回 */
-.day-cmp .ins-cmp { gap: 6px; }
-.day-cmp .ins-cmp-bars { height: 86px; gap: 14px; }
-.day-cmp .ins-cmp-col { gap: 6px; }
-.day-cmp .ins-cmp-col b { max-width: 44px; border-radius: var(--radius-xs) var(--radius-xs) 3px 3px; }
-.day-cmp .ins-cmp-col span { font-size: var(--fs-2xs); }
-.day-cmp .ins-cmp-foot { font-size: var(--fs-2xs); gap: 3px 18px; }
+
+.cmp-vs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; min-width: 0; }
+.cmp-card {
+  min-width: 0; padding: 9px 11px 10px; border-radius: var(--radius-sm);
+  background: var(--surface); border: 1px solid var(--border);
+  display: flex; flex-direction: column; gap: 7px;
+}
+.cmp-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.cmp-card-title { font-size: var(--fs-2xs); font-weight: 700; color: var(--text-2); white-space: nowrap; }
+.cmp-delta {
+  display: inline-flex; align-items: baseline; gap: 5px; padding: 2px 8px;
+  border-radius: var(--radius-full); font-size: var(--fs-2xs); line-height: 1.3;
+  background: color-mix(in srgb, var(--muted) 12%, transparent); color: var(--text-2);
+  white-space: nowrap; flex: 0 0 auto;
+}
+.cmp-delta b { font-size: var(--fs-xs); font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.cmp-delta i { font-style: normal; font-size: var(--fs-3xs); font-weight: 600; }
+.cmp-delta.is-up { background: var(--income-soft); color: var(--income); }
+.cmp-delta.is-down { background: var(--expense-soft); color: var(--expense); }
+.cmp-delta.is-none { background: color-mix(in srgb, var(--muted) 12%, transparent); color: var(--muted); }
+
+.cmp-bar { display: flex; align-items: center; gap: 8px; min-width: 0; height: 20px; }
+.cmp-bar-k { flex: 0 0 34px; font-size: var(--fs-3xs); color: var(--muted); white-space: nowrap; }
+.cmp-bar-track {
+  flex: 1 1 auto; height: 9px; min-width: 0; border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--text) 6%, transparent); overflow: hidden;
+}
+.cmp-bar-track b {
+  display: block; height: 100%; border-radius: inherit;
+  background: color-mix(in srgb, var(--primary) 30%, var(--surface));
+  transition: width .5s var(--ease);
+}
+.cmp-bar.is-cur .cmp-bar-k { color: var(--text-2); font-weight: 700; }
+.cmp-bar.is-cur .cmp-bar-track b {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--primary) 68%, var(--surface)), var(--primary));
+}
+.cmp-bar-v {
+  flex: 0 0 auto; min-width: 50px; text-align: right; font-size: var(--fs-2xs);
+  font-weight: 600; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.cmp-bar.is-cur .cmp-bar-v { color: var(--text); font-weight: 700; }
+
+.cmp-trend {
+  display: flex; flex-direction: column; gap: 1px; min-width: 0;
+  padding-top: 8px; border-top: 1px dashed var(--border);
+}
+.cmp-trend-ttl { display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: var(--fs-2xs); font-weight: 700; color: var(--text-2); }
+.cmp-trend-ttl i {
+  font-style: normal; font-size: var(--fs-3xs); font-weight: 500; color: var(--muted);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.cmp-tp { position: relative; height: 56px; display: flex; min-width: 0; }
+.cmp-tp svg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.cmp-tp-area { fill: url(#cmpTpGrad); }
+.cmp-tp-line { fill: none; stroke: var(--primary); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; opacity: .9; }
+.cmp-tp-col {
+  position: relative; z-index: 1; flex: 1 1 0; min-width: 0; height: 100%;
+  padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.cmp-tp-col.is-cur { cursor: default; }
+.cmp-tp-dot {
+  position: absolute; left: 50%; width: 7px; height: 7px; border-radius: 50%;
+  background: var(--surface); box-shadow: 0 0 0 1.6px var(--primary);
+  transform: translate(-50%, 50%);
+  transition: transform .16s var(--ease), background-color .16s, box-shadow .16s;
+}
+.cmp-tp-col.is-cur .cmp-tp-dot {
+  width: 9px; height: 9px; background: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 20%, transparent);
+}
+.cmp-tp-col:hover .cmp-tp-dot { background: var(--primary); transform: translate(-50%, 50%) scale(1.3); }
+.cmp-tp-col span {
+  position: absolute; left: 50%; bottom: 0; transform: translateX(-50%);
+  font-size: var(--fs-3xs); color: var(--muted); line-height: 1.2; white-space: nowrap;
+  transition: color .16s;
+}
+.cmp-tp-col.is-cur span { color: var(--primary); font-weight: 700; }
+.cmp-tp-col:hover span { color: var(--text); }
+
+/* 卡片自身窄于 520px（1280 屏以下中栏 / 941–1100 三栏窄中栏）：两张对比卡改单列，
+   横条才有长度可比；双列时每张卡不到 200px，条会缩成一小截 */
+@container dayc (max-width: 520px) {
+  .cmp-vs { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .cmp-card { padding: 8px 10px 9px; gap: 6px; }
+}
 
 /* ---- 4. 最近记录：保持单行，压缩胶囊让 8 条尽量全露 ------------ */
 .rs-list { gap: 5px; }
@@ -5391,15 +5456,14 @@ html[data-theme="dark"] .de-cats { background: var(--surface); }
   .day-insights .ins-card:nth-child(2) { order: 3; }
   .day-insights .ins-card:nth-child(4) { order: 4; }
   .day-insights .ins-card:nth-child(3) { order: 5; grid-column: 1 / -1; }
-  /* 窄屏的同期对比卡回到窄卡尺寸 */
-  .day-cmp { padding: 10px 11px 9px; gap: 6px; }
-  .day-cmp .ins-cmp-bars { gap: 4px; height: 56px; }
-  .day-cmp .ins-cmp-col b { max-width: 30px; }
-  .day-cmp .ins-cmp-col span { font-size: var(--fs-3xs); }
-  .day-cmp .ins-cmp-foot { font-size: var(--fs-3xs); gap: 2px 10px; }
-  /* 窄卡半宽时每根柱只有 17px，刚才的「初」字省掉只写数字，月份保留两字不挤到邻居 */
-  .ins-cmp-col span i { display: none; }
-  /* 半宽之后七根柱子只剩 18px 一根，日号那行字会顶出去 */
+  /* 窄屏的同期对比卡：两张对比卡改为单列，走势副标题收起省位 */
+  .day-cmp { padding: 10px 11px 9px; gap: 8px; }
+  .cmp-vs { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .cmp-card { padding: 8px 10px 9px; gap: 6px; }
+  .cmp-bar { height: 18px; gap: 7px; }
+  .cmp-bar-k { flex-basis: 30px; }
+  .cmp-bar-v { min-width: 44px; }
+  .cmp-trend-ttl i { display: none; }
   .ins-wds { gap: 3px; height: 50px; }
   .ins-wd span { font-size: var(--fs-3xs); }
   .iw-seq { gap: 3px; height: 48px; }
