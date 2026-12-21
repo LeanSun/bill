@@ -3715,6 +3715,13 @@ html[data-theme="dark"] .ins-rest .ir-bar.is-year i {
 .ins-wds { flex: 1 1 auto; }
 .iw-foot { flex: 0 0 auto; }
 .ins-legend b { font-variant-numeric: tabular-nums; }
+/* 当日分类构成：内容只有一条堆叠条 + 图例，在等高卡里顶部对齐会显得下半张空着。
+   图例每项一行、条加厚，整组垂直居中 —— 空白均分到上下，不再单侧留一大块 */
+.day-insights .ins-card:nth-child(4) .ins-body { justify-content: center; gap: 7px; }
+.day-insights .ins-card:nth-child(4) .ins-stack { height: 16px; }
+.day-insights .ins-card:nth-child(4) .ins-legend {
+  margin-top: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px;
+}
 
 /* 同期对比（v1.18.8）：本月 / 上月同期 / 今年月均 三档同卡，近 12 月走势放大纵轴 */
 .day-cmp {

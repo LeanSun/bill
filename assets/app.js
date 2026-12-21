@@ -10,7 +10,7 @@
 
   /* 资源版本：本地静态页每次发布都得换 URL，否则浏览器会拿 max-age=600
      的旧副本 —— 改了样式/脚本却在页面上看不见，多半就是这一层。 */
-  var ASSET_V = '1.18.8';
+  var ASSET_V = '1.18.9';
 
   /* ---------------- 常量 ----------------
      SEED / 年份不再是脚本加载时就算好的常量：私人数据要等门禁脚本
@@ -4561,7 +4561,7 @@
      底部近 12 月同期走势：纵轴只在 [最低月, 最高月] 之间放大（非从 0 起），
      让月与月的差距一眼看得出；点月份跳到那个月同一天，悬浮看金额。
      口径：各月只累到 min(查看日号, 当月天数)，只用支出；今年月均 = 1 月～查看月
-     支出总额 ÷ 月份数（历史年份按整年），与支出构成「今年月均」同口径。 */
+     各月「同一天为止」的累计之和 ÷ 月份数（历史年份按整年），不是完整月均。 */
   function dayCompHTML(key) {
     var byDate = {};
     allRecords().forEach(function (r) {
@@ -4579,14 +4579,16 @@
       comp.push({ d: cm0, sum: round(cmSum), upto: cmUp });
     }
     var cur = comp[comp.length - 1], last = comp[comp.length - 2];
-    /* 今年月均：查看日所在年 1 月～查看月累计 ÷ 月份数；看往年则按整年 12 个月 */
+    /* 今年月均：1 月～查看月，每月都只算到同一天（短月封顶月底），再 ÷ 月份数；
+       看往年则按整年 12 个月。和「本月同期 / 上月同期」口径一致，不是完整月均 */
     var todayY = new Date().getFullYear();
     var statY = d0.getFullYear(), statM = d0.getMonth() + 1;
     var yearN = statY === todayY ? statM : 12;
     var yearSum = 0;
     for (var ym = 1; ym <= yearN; ym++) {
       var yDim = new Date(statY, ym, 0).getDate();
-      for (var yd = 1; yd <= yDim; yd++) {
+      var yUp = Math.min(d0.getDate(), yDim);
+      for (var yd = 1; yd <= yUp; yd++) {
         yearSum += byDate[dateKey(new Date(statY, ym - 1, yd))] || 0;
       }
     }
@@ -4627,8 +4629,9 @@
     var vLast = vs(cur.sum, last.sum, '上月无支出');
     var vAvg = vs(cur.sum, yearAvg, '今年无支出');
     var lastTip = '上月 1–' + last.upto + ' 日已花 ' + shortY(last.sum);
-    var avgTip = statY + ' 年 1–' + yearN + ' 月支出 ' + shortY(yearSum) + ' ÷ ' + yearN +
-      ' 个月 = ' + shortY(yearAvg) + (statY === todayY ? '（本月未结束）' : '');
+    var avgTip = statY + ' 年 1–' + yearN + ' 月，每月 1–' + d0.getDate() + ' 日累计之和 ' +
+      shortY(yearSum) + ' ÷ ' + yearN + ' 个月 = ' + shortY(yearAvg) +
+      (statY === todayY ? '（本月未结束）' : '');
     var card = '<div class="cmp-card">' +
       '<div class="cmp-card-top">' +
       '<span class="cmp-card-title">本月 · 上月 · 今年月均</span>' +
