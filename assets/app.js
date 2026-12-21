@@ -10,7 +10,7 @@
 
   /* 资源版本：本地静态页每次发布都得换 URL，否则浏览器会拿 max-age=600
      的旧副本 —— 改了样式/脚本却在页面上看不见，多半就是这一层。 */
-  var ASSET_V = '1.18.7';
+  var ASSET_V = '1.18.8';
 
   /* ---------------- 常量 ----------------
      SEED / 年份不再是脚本加载时就算好的常量：私人数据要等门禁脚本
@@ -2482,12 +2482,16 @@
     }
     /* 月均列也不进热力尺：它是整行合计摊到每个月的数，不是某个月 */
     function avgTd(v, c) {
-      return '<td class="dm-avg" title="' + avgLabel + (c ? ' · ' + esc(c) : '') + ' ¥' + fmtNum(v) +
-        '（合计 ÷ ' + monthN + ' 个月）"><b>' + fmtNum(v) + '</b></td>';
+      return '<td class="dm-avg" data-cat="' + esc(c || '') + '" title="' + avgLabel +
+        (c ? ' · ' + esc(c) : '') + ' ¥' + fmtNum(v) + '（合计 ÷ ' + monthN + ' 个月）' +
+        (c ? ' · 点开看这一类最贵的月' : ' · 点开看全表') + '"><b>' + fmtNum(v) + '</b></td>';
     }
     /* 合计列 / 合计行不进热力尺（它们不是「某个月」），只给淡底和数字 */
-    function sumTd(v, pct) {
-      return '<td class="dm-total" title="占全表 ' + pctText(pct) + '"><b>' + fmtNum(v) + '</b></td>';
+    function sumTd(v, pct, c, mi) {
+      return '<td class="dm-total" data-cat="' + esc(c || '') + '"' +
+        (mi === undefined ? '' : ' data-mi="' + mi + '"') +
+        ' title="占全表 ' + pctText(pct) + ' · 点开看' +
+        (mi !== undefined ? '这个月' : (c ? '这一类' : '全表')) + '"><b>' + fmtNum(v) + '</b></td>';
     }
     /* 表头第二行：按每列合计定高的一组迷你柱，与下面每一列严格对齐 ——
        热力块看「某个分类哪个月最烫」，这排柱看「哪个月整体最贵」 */
@@ -2502,8 +2506,8 @@
       '<col span="' + cols.length + '"></colgroup>' +
       '<thead><tr class="dm-mon">' +
       '<th class="dm-corner" rowspan="2">分类</th>' +
-      '<th class="dm-avg" rowspan="2" title="' + avgLabel + ' · 每个分类合计 ÷ ' + monthN + ' 个月">月均</th>' +
-      '<th class="dm-total" rowspan="2">合计</th>' +
+      '<th class="dm-avg" rowspan="2" title="' + avgLabel + ' · 每个分类合计 ÷ ' + monthN + ' 个月 · 点开看全表">月均</th>' +
+      '<th class="dm-total" rowspan="2" title="点开看全表">合计</th>' +
       cols.map(function (m, k) {
         return '<th class="dm-m" data-mi="' + k + '" title="' + fullLabels[k] +
           ' · 合计 ' + fmtYuan(colTotals[k]) + '">' + labels[k] + '</th>';
@@ -2517,16 +2521,16 @@
           ' · 合计 ' + fmtYuan(t) + '">' + bar + '</th>';
       }).join('') + '</tr></thead><tbody>';
     cats.forEach(function (c) {
-      h += '<tr data-cat="' + esc(c) + '"><th class="dm-cat"><span class="dm-dot" style="--dot:' +
+      h += '<tr data-cat="' + esc(c) + '"><th class="dm-cat" data-cat="' + esc(c) + '"><span class="dm-dot" style="--dot:' +
         colors[idx[c]] + '"></span>' + esc(c) + '</th>';
-      h += avgTd(catAvg[c], c) + sumTd(catTotals[c], grand ? catTotals[c] / grand * 100 : 0);
+      h += avgTd(catAvg[c], c) + sumTd(catTotals[c], grand ? catTotals[c] / grand * 100 : 0, c);
       cols.forEach(function (m, k) { h += heatTd(inRange[m][c] || 0, c, k); });
       h += '</tr>';
     });
     h += '</tbody><tfoot><tr><th class="dm-cat">合计</th>';
     h += avgTd(grand / monthN, '') + sumTd(grand, 100);
     cols.forEach(function (m, k) {
-      h += sumTd(colTotals[k], grand ? colTotals[k] / grand * 100 : 0);
+      h += sumTd(colTotals[k], grand ? colTotals[k] / grand * 100 : 0, '', k);
     });
     h += '</tr></tfoot></table></div>';
     el.innerHTML = h;
@@ -2597,6 +2601,40 @@
           (top && colTotals[k] ? ' · ' + top + ' 占 ' + pctText((inRange[cols[k]][top] || 0) / colTotals[k] * 100) : '');
       });
     });
+    /* v1.18.8：月均 / 合计 / 月份表头 / 分类名也都能下钻。
+       之前只有色块可点，点月均只会高亮整行 —— 用户以为「只支持单层跳转」。
+       月均落到该分类最贵那一个月（有明确的对应月份），合计落到全表或该分类，
+       月份表头 / 月份合计落到该月；都由 jumpToDetail 统一收口，可连续下钻。 */
+    function peakMonthOf(c) {
+      var best = '', bv = -1;
+      cols.forEach(function (m) { var v = inRange[m][c] || 0; if (v > bv) { bv = v; best = m; } });
+      return best;
+    }
+    Array.prototype.forEach.call(el.querySelectorAll(
+      'th.dm-cat[data-cat], td.dm-avg[data-cat], td.dm-total[data-cat], td.dm-total[data-mi],' +
+      'th.dm-m[data-mi], th.dm-sp[data-mi], th.dm-avg, th.dm-total'), function (node) {
+      node.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        var mi = node.getAttribute('data-mi'), c = node.getAttribute('data-cat') || '';
+        var o = { reset: true };
+        if (mi !== null) {
+          var m = cols[Number(mi)]; if (!m) return;
+          if (byYear) { o.scale = 'year'; o.year = Number(m); o.month = 1; }
+          else { o.scale = 'month'; o.year = Number(m.slice(0, 4)); o.month = Number(m.slice(5)); }
+          o.label = '已跳转：' + fullLabels[Number(mi)];
+        } else if (c) {
+          o.category = c;
+          if (node.classList.contains('dm-avg')) {
+            var pk = peakMonthOf(c);
+            if (pk) { o.scale = 'month'; o.year = Number(pk.slice(0, 4)); o.month = Number(pk.slice(5)); }
+          }
+          o.label = '已筛选：' + c;
+        } else {
+          o.label = '已打开全部账单';
+        }
+        jumpToDetail(o);
+      });
+    });
     defaultSub();
   }
 
@@ -2654,6 +2692,13 @@
       yAxis: { type: 'value', max: 100, min: 0, axisLabel: { color: p.muted, fontSize: 10, formatter: '{value}%', fontFamily: p.font }, splitLine: { lineStyle: { color: p.border, type: 'dashed' } } },
       series: series
     });
+    /* v1.18.8：占比走势同样能下钻 —— 之前这张图完全没绑点击。
+       bindAxisClick 挂在容器上，renderDonut 重建实例后仍取到最新的 charts['chartDonut']。 */
+    el.__trendMonths = months;
+    bindAxisClick('chartDonut', function (idx) {
+      var m = (el.__trendMonths || [])[idx]; if (!m) return;
+      jumpToDetail({ reset: true, year: Number(m.slice(0, 4)), month: Number(m.slice(5)) });
+    });
   }
   function catSparkSVG(vals, color) {
     var max = Math.max.apply(null, vals) || 1;
@@ -2682,6 +2727,9 @@
     /* v1.15.4：手机端 .chart 被钉死 270px，月度交叉表塞不进去 —— 给它一个标记，
        让窄屏样式单独把这张卡放高 */
     el.classList.toggle('is-months', state.donutMode === 'month');
+    /* 趋势档画布没有内容撑高，容器会塌成 0×0 导致 ECharts 根本没实例化 ——
+       这是「趋势图点不动」的真因，给个类名让 CSS 给它一个可用高度 */
+    el.classList.toggle('is-trend', state.donutMode === 'trend');
     /* 副标题跟着口径走，别让人以为还在看排行榜 */
     var subEl = $('donutSub');
     if (subEl) subEl.textContent =
@@ -4508,12 +4556,12 @@
     }
   }
 
-  /* 同期对比（v1.18.7 改版：去掉七根柱，换成「对比卡 + 迷你走势」）：
-     两张卡各放本月 vs 上月、本月 vs 前 6 月均 —— 卡内两条横条共用同一把尺，
-     一眼看出谁长谁短；右上角药丸直接把结论写出来（% + 省/多花多少钱）。
-     底部折线给近 7 个月逐月走势，点任意月份跳到该月同日、悬浮看当月金额。
-     口径照旧：本月 1 号～查看日已花，每月只累到 min(查看日号, 当月天数)，
-     不含收入；前 6 月均只按有支出的月份平均。 */
+  /* 同期对比（v1.18.8）：本月 / 上月同期 / 今年月均 三档放在同一张卡里，共用一把尺；
+     右上角两枚药丸直接写「较上月」「较月均」的涨跌与省/多花金额。
+     底部近 12 月同期走势：纵轴只在 [最低月, 最高月] 之间放大（非从 0 起），
+     让月与月的差距一眼看得出；点月份跳到那个月同一天，悬浮看金额。
+     口径：各月只累到 min(查看日号, 当月天数)，只用支出；今年月均 = 1 月～查看月
+     支出总额 ÷ 月份数（历史年份按整年），与支出构成「今年月均」同口径。 */
   function dayCompHTML(key) {
     var byDate = {};
     allRecords().forEach(function (r) {
@@ -4521,7 +4569,7 @@
     });
     var d0 = new Date(key + 'T00:00:00');
     var comp = [];
-    for (var co = 6; co >= 0; co--) {
+    for (var co = 11; co >= 0; co--) {
       var cm0 = new Date(d0.getFullYear(), d0.getMonth() - co, 1);
       var cmDim = new Date(cm0.getFullYear(), cm0.getMonth() + 1, 0).getDate();
       var cmUp = Math.min(d0.getDate(), cmDim), cmSum = 0;
@@ -4531,15 +4579,22 @@
       comp.push({ d: cm0, sum: round(cmSum), upto: cmUp });
     }
     var cur = comp[comp.length - 1], last = comp[comp.length - 2];
-    /* 前 6 月均只用有支出的月份：刚记账的几个月，空月按 0 算会把均值拉太低 */
-    var priorVals = comp.slice(0, 6).map(function (x) { return x.sum; })
-      .filter(function (v) { return v > 0; });
-    var priorAvg = priorVals.length
-      ? round(priorVals.reduce(function (a, b) { return a + b; }, 0) / priorVals.length) : 0;
+    /* 今年月均：查看日所在年 1 月～查看月累计 ÷ 月份数；看往年则按整年 12 个月 */
+    var todayY = new Date().getFullYear();
+    var statY = d0.getFullYear(), statM = d0.getMonth() + 1;
+    var yearN = statY === todayY ? statM : 12;
+    var yearSum = 0;
+    for (var ym = 1; ym <= yearN; ym++) {
+      var yDim = new Date(statY, ym, 0).getDate();
+      for (var yd = 1; yd <= yDim; yd++) {
+        yearSum += byDate[dateKey(new Date(statY, ym - 1, yd))] || 0;
+      }
+    }
+    var yearAvg = yearN ? round(yearSum / yearN) : 0;
     function shortY(v) {
       return v >= 10000 ? '¥' + (v / 10000).toFixed(v >= 100000 ? 0 : 1) + '万' : fmtBig(v);
     }
-    /* 涨跌结论：持平走中性，多花走红、少花走绿（与全站收支色一致） */
+    /* 多花走红、少花走绿；不足半个点算持平 */
     function vs(curV, refV, noneTxt) {
       if (!(refV > 0)) return { cls: 'is-none', pct: '—', sub: curV > 0 ? noneTxt : '' };
       if (!(curV > 0)) return { cls: 'is-none', pct: '−100%', sub: '省 ' + shortY(refV) };
@@ -4554,8 +4609,8 @@
       if (Math.abs(pct) < 0.5) return ' · 与本月持平';
       return ' · 较本月 ' + (pct > 0 ? '+' : '−') + Math.abs(pct).toFixed(0) + '%';
     }
-    /* 两张对比卡共用一把尺：本月条在哪张卡里都等长，上月/月均 直接和它比长短 */
-    var scaleMax = Math.max(cur.sum, last.sum, priorAvg, 1);
+    /* 三档共用一把尺：本月条在任何一行都一样长，参照条的长短直接可比 */
+    var scaleMax = Math.max(cur.sum, last.sum, yearAvg, 1);
     function barRow(name, val, isCur) {
       var w = val > 0 ? Math.max(2, val / scaleMax * 100) : 0;
       return '<div class="cmp-bar' + (isCur ? ' is-cur' : '') + '">' +
@@ -4564,34 +4619,40 @@
         (val > 0 ? 3 : 0) + 'px"></b></span>' +
         '<span class="cmp-bar-v">' + shortY(val) + '</span></div>';
     }
-    function cmpCard(title, name, tip, refSum, noneTxt) {
-      var v = vs(cur.sum, refSum, noneTxt);
-      return '<div class="cmp-card">' +
-        '<div class="cmp-card-top">' +
-        '<span class="cmp-card-title" data-tip="' + esc(tip) + '">' + title + '</span>' +
-        '<span class="cmp-delta' + (v.cls ? ' ' + v.cls : '') + '"><b>' + v.pct + '</b>' +
-        (v.sub ? '<i>' + v.sub + '</i>' : '') + '</span>' +
-        '</div>' +
-        barRow('本月', cur.sum, true) +
-        barRow(name, refSum, false) +
-        '</div>';
+    function deltaHTML(prefix, v, tip) {
+      return '<span class="cmp-delta' + (v.cls ? ' ' + v.cls : '') + '" data-tip="' + esc(tip) + '">' +
+        '<i>' + prefix + '</i><b>' + v.pct + '</b>' +
+        (v.sub ? '<em>' + v.sub + '</em>' : '') + '</span>';
     }
+    var vLast = vs(cur.sum, last.sum, '上月无支出');
+    var vAvg = vs(cur.sum, yearAvg, '今年无支出');
     var lastTip = '上月 1–' + last.upto + ' 日已花 ' + shortY(last.sum);
-    var avgTip = priorVals.length
-      ? '前 6 个月里 ' + priorVals.length + ' 个月有支出，按 ' + priorVals.length + ' 个月平均'
-      : '前 6 个月都没有支出记录';
-    var cards = cmpCard('较上月同期', '上月', lastTip, last.sum, '上月无支出') +
-      cmpCard('较前6月均', '月均', avgTip, priorAvg, '前6月无支出');
+    var avgTip = statY + ' 年 1–' + yearN + ' 月支出 ' + shortY(yearSum) + ' ÷ ' + yearN +
+      ' 个月 = ' + shortY(yearAvg) + (statY === todayY ? '（本月未结束）' : '');
+    var card = '<div class="cmp-card">' +
+      '<div class="cmp-card-top">' +
+      '<span class="cmp-card-title">本月 · 上月 · 今年月均</span>' +
+      '<div class="cmp-deltas">' +
+      deltaHTML('较上月', vLast, lastTip) +
+      deltaHTML('较月均', vAvg, avgTip) +
+      '</div></div>' +
+      barRow('本月', cur.sum, true) +
+      barRow('上月', last.sum, false) +
+      barRow('今年月均', yearAvg, false) +
+      '</div>';
 
-    /* 近 7 个月走势：一条折线 + 面积，7 个点各占一列（整列可点/可悬浮）。
-       固定 56px 高：底 16px 留给月名，折线画在 y=6..40 之间 */
+    /* 近 12 月走势：纵轴只放大到 [最低月, 最高月]，月间差距才看得出来。
+       固定 56px 高，底 16px 留给月名，折线画在 y=6..40 之间。 */
     var TR_H = 56, TR_BASE = 40, TR_TOP = 6;
-    var trendMax = Math.max.apply(null, comp.map(function (x) { return x.sum; }).concat([1]));
+    var vals = comp.map(function (x) { return x.sum; });
+    var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
+    var span = hi - lo;
+    function yOf(v) {
+      if (hi === 0) return TR_BASE;
+      return span > 0 ? TR_BASE - ((v - lo) / span) * (TR_BASE - TR_TOP) : (TR_BASE + TR_TOP) / 2;
+    }
     var pts = comp.map(function (x, i) {
-      return {
-        x: (i + 0.5) / comp.length * 100,
-        y: TR_BASE - (x.sum / trendMax) * (TR_BASE - TR_TOP)
-      };
+      return { x: (i + 0.5) / comp.length * 100, y: yOf(x.sum) };
     });
     var lineD = pts.map(function (p, i) {
       return (i ? 'L' : 'M') + p.x.toFixed(2) + ' ' + p.y.toFixed(1);
@@ -4607,7 +4668,7 @@
         (target ? ' data-jump-day="' + target + '"' : '') +
         ' data-tip="' + esc(tip) + '" aria-label="' + esc(tip) + '">' +
         '<i class="cmp-tp-dot" style="bottom:' + (TR_H - pts[i].y).toFixed(1) + 'px"></i>' +
-        '<span>' + (isCur ? '本月' : (x.d.getMonth() + 1) + '月') + '</span></button>';
+        '<span>' + (isCur ? '本月' : (x.d.getMonth() + 1) + '<i>月</i>') + '</span></button>';
     }).join('');
     var trendSvg = '<svg viewBox="0 0 100 ' + TR_H + '" preserveAspectRatio="none" aria-hidden="true">' +
       '<defs><linearGradient id="cmpTpGrad" x1="0" y1="0" x2="0" y2="1">' +
@@ -4616,6 +4677,9 @@
       '</linearGradient></defs>' +
       '<path class="cmp-tp-area" d="' + areaD + '"/>' +
       '<path class="cmp-tp-line" d="' + lineD + '"/></svg>';
+    var axisHint = hi > 0
+      ? '纵轴放大 ' + shortY(lo) + '–' + shortY(hi) + (lo > 0 ? ' · 非从 0 起' : '') + ' · 点月份跳当天'
+      : '近 12 月都没有支出记录';
 
     return '<div class="day-cmp">' +
       '<div class="day-cmp-head">' +
@@ -4623,9 +4687,9 @@
       (d0.getMonth() + 1) + '/' + d0.getDate() + '</span></div>' +
       '<b class="day-cmp-key"><i>本月同期</i>' + fmtYuan(cur.sum) + '</b>' +
       '</div>' +
-      '<div class="cmp-vs">' + cards + '</div>' +
+      '<div class="cmp-vs">' + card + '</div>' +
       '<div class="cmp-trend">' +
-      '<div class="cmp-trend-ttl">近 7 月同期走势<i>点任意月份，跳到该月同一天</i></div>' +
+      '<div class="cmp-trend-ttl">近 12 月同期走势<i>' + axisHint + '</i></div>' +
       '<div class="cmp-tp">' + trendSvg + trendCols + '</div>' +
       '</div>' +
       '</div>';

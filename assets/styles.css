@@ -3681,6 +3681,9 @@ html[data-theme="dark"] .ins-rest .ir-bar.is-year i {
 
 /* ---- 2. 支出构成：金额 / 占比切换 ------------------------------- */
 .donut-mode { margin-left: 6px; }
+/* 趋势档：画布没有 DOM 内容撑高，容器会塌成 0×0，ECharts 拿不到尺寸就不画 ——
+   点上去自然什么也不会发生。给一个稳定高度，桌面/窄屏都能实例化并下钻 */
+#chartDonut.is-trend { min-height: 320px; }
 .chart-donut.is-percent .spend-amt { display: none; }
 .chart-donut:not(.is-percent) .spend-pct { display: none; }
 .chart-donut.is-percent .spend-pct {
@@ -3713,13 +3716,12 @@ html[data-theme="dark"] .ins-rest .ir-bar.is-year i {
 .iw-foot { flex: 0 0 auto; }
 .ins-legend b { font-variant-numeric: tabular-nums; }
 
-/* 同期对比（v1.18.7 改版）：两张对比卡 + 一条近 7 月走势。
-   卡内「本月」与参照各一根横条，两张卡共用同一把尺；右上角药丸写涨跌与省/多花金额 */
+/* 同期对比（v1.18.8）：本月 / 上月同期 / 今年月均 三档同卡，近 12 月走势放大纵轴 */
 .day-cmp {
   flex: 0 0 auto; padding: 11px 14px 12px; border-radius: var(--radius-sm);
   background: var(--surface-2); border: 1px solid var(--border);
   display: flex; flex-direction: column; gap: 9px; min-width: 0;
-  /* 941–1100 三栏时中栏只剩 240–340px：容器查询按卡片自己宽决定单/双列 */
+  /* 941–1100 三栏时中栏只剩 240–340px：容器查询按卡片自己宽收紧排版 */
   container: dayc / inline-size;
 }
 .day-cmp-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
@@ -3729,28 +3731,30 @@ html[data-theme="dark"] .ins-rest .ir-bar.is-year i {
 .day-cmp-key { font-size: var(--fs-lg); font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .day-cmp-key i { font-style: normal; font-size: var(--fs-2xs); font-weight: 600; color: var(--muted); margin-right: 6px; }
 
-.cmp-vs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; min-width: 0; }
+.cmp-vs { display: block; min-width: 0; }
 .cmp-card {
   min-width: 0; padding: 9px 11px 10px; border-radius: var(--radius-sm);
   background: var(--surface); border: 1px solid var(--border);
   display: flex; flex-direction: column; gap: 7px;
 }
-.cmp-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.cmp-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; flex-wrap: wrap; }
 .cmp-card-title { font-size: var(--fs-2xs); font-weight: 700; color: var(--text-2); white-space: nowrap; }
+.cmp-deltas { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; min-width: 0; }
 .cmp-delta {
   display: inline-flex; align-items: baseline; gap: 5px; padding: 2px 8px;
   border-radius: var(--radius-full); font-size: var(--fs-2xs); line-height: 1.3;
   background: color-mix(in srgb, var(--muted) 12%, transparent); color: var(--text-2);
   white-space: nowrap; flex: 0 0 auto;
 }
+.cmp-delta i { font-style: normal; font-size: var(--fs-3xs); font-weight: 600; opacity: .85; }
 .cmp-delta b { font-size: var(--fs-xs); font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
-.cmp-delta i { font-style: normal; font-size: var(--fs-3xs); font-weight: 600; }
+.cmp-delta em { font-style: normal; font-size: var(--fs-3xs); font-weight: 600; }
 .cmp-delta.is-up { background: var(--income-soft); color: var(--income); }
 .cmp-delta.is-down { background: var(--expense-soft); color: var(--expense); }
 .cmp-delta.is-none { background: color-mix(in srgb, var(--muted) 12%, transparent); color: var(--muted); }
 
 .cmp-bar { display: flex; align-items: center; gap: 8px; min-width: 0; height: 20px; }
-.cmp-bar-k { flex: 0 0 34px; font-size: var(--fs-3xs); color: var(--muted); white-space: nowrap; }
+.cmp-bar-k { flex: 0 0 54px; font-size: var(--fs-3xs); color: var(--muted); white-space: nowrap; }
 .cmp-bar-track {
   flex: 1 1 auto; height: 9px; min-width: 0; border-radius: var(--radius-full);
   background: color-mix(in srgb, var(--text) 6%, transparent); overflow: hidden;
@@ -3805,14 +3809,15 @@ html[data-theme="dark"] .ins-rest .ir-bar.is-year i {
   font-size: var(--fs-3xs); color: var(--muted); line-height: 1.2; white-space: nowrap;
   transition: color .16s;
 }
+.cmp-tp-col span i { font-style: normal; }
 .cmp-tp-col.is-cur span { color: var(--primary); font-weight: 700; }
 .cmp-tp-col:hover span { color: var(--text); }
 
-/* 卡片自身窄于 520px（1280 屏以下中栏 / 941–1100 三栏窄中栏）：两张对比卡改单列，
-   横条才有长度可比；双列时每张卡不到 200px，条会缩成一小截 */
+/* 卡片自身窄于 520px（1280 屏以下中栏 / 941–1100 三栏窄中栏）：药丸换行、标签收窄 */
 @container dayc (max-width: 520px) {
-  .cmp-vs { grid-template-columns: minmax(0, 1fr); gap: 8px; }
-  .cmp-card { padding: 8px 10px 9px; gap: 6px; }
+  .cmp-card-top { gap: 6px; }
+  .cmp-deltas { gap: 5px; }
+  .cmp-bar-k { flex-basis: 46px; }
 }
 
 /* ---- 4. 最近记录：保持单行，压缩胶囊让 8 条尽量全露 ------------ */
@@ -5456,14 +5461,14 @@ html[data-theme="dark"] .de-cats { background: var(--surface); }
   .day-insights .ins-card:nth-child(2) { order: 3; }
   .day-insights .ins-card:nth-child(4) { order: 4; }
   .day-insights .ins-card:nth-child(3) { order: 5; grid-column: 1 / -1; }
-  /* 窄屏的同期对比卡：两张对比卡改为单列，走势副标题收起省位 */
+  /* 窄屏的同期对比卡：药丸可换行、条形标签收窄、走势只留数字月标 */
   .day-cmp { padding: 10px 11px 9px; gap: 8px; }
-  .cmp-vs { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .cmp-card { padding: 8px 10px 9px; gap: 6px; }
-  .cmp-bar { height: 18px; gap: 7px; }
-  .cmp-bar-k { flex-basis: 30px; }
+  .cmp-bar { height: 18px; gap: 6px; }
+  .cmp-bar-k { flex-basis: 46px; }
   .cmp-bar-v { min-width: 44px; }
   .cmp-trend-ttl i { display: none; }
+  .cmp-tp-col span i { display: none; }
   .ins-wds { gap: 3px; height: 50px; }
   .ins-wd span { font-size: var(--fs-3xs); }
   .iw-seq { gap: 3px; height: 48px; }
