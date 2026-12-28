@@ -10,7 +10,7 @@
 
   /* 资源版本：本地静态页每次发布都得换 URL，否则浏览器会拿 max-age=600
      的旧副本 —— 改了样式/脚本却在页面上看不见，多半就是这一层。 */
-  var ASSET_V = '1.18.9';
+  var ASSET_V = '1.18.10';
 
   /* ---------------- 常量 ----------------
      SEED / 年份不再是脚本加载时就算好的常量：私人数据要等门禁脚本
@@ -5110,40 +5110,11 @@
         '</div>';
     }).join('');
     if (!catRowsHTML) {
-      /* v1.0.63：空日子也给信息量 —— 本月累计 / 距预算还剩 / 距上次记账几天。
-         口径与「还剩多少」一致：截至当前查看日，近 6 月有支出的月均当预算。 */
+      /* 空日子：只留「本月花在哪」（分类构成）和一句记账节奏结论。
+         预算余量条 / 本月累计 / 本月日均 / 上次记账已按用户要求移除，
+         不再和右侧「还剩多少」等卡片重复。 */
       var dRef = new Date(key + 'T00:00:00');
       var ym = key.slice(0, 7);
-      var mSum = 0;
-      allRecords().forEach(function (r) {
-        if (r.type !== 'income' && String(r.date || '').slice(0, 7) === ym && String(r.date) <= key) mSum += r.amount;
-      });
-      var bud = 0, budN = 0;
-      for (var bk = 1; bk <= 6; bk++) {
-        var bm = new Date(dRef.getFullYear(), dRef.getMonth() - bk, 1);
-        var bKey = bm.getFullYear() + '-' + ('0' + (bm.getMonth() + 1)).slice(-2);
-        var bs = 0;
-        allRecords().forEach(function (r) {
-          if (r.type !== 'income' && String(r.date || '').slice(0, 7) === bKey) bs += r.amount;
-        });
-        if (bs > 0) { bud += bs; budN++; }
-      }
-      bud = budN ? bud / budN : 0;
-      var remain = Math.round(bud - mSum);
-      var lastGap = -1;
-      allRecords().forEach(function (r) {
-        if (expOnly && r.type === 'income') return;
-        var dk = String(r.date || '');
-        if (!dk || dk > key) return;
-        var gd = Math.round((new Date(key + 'T00:00:00') - new Date(dk + 'T00:00:00')) / 86400000);
-        if (gd >= 0 && (lastGap < 0 || gd < lastGap)) lastGap = gd;
-      });
-      var gapText = lastGap < 0 ? '还没有记过账' : (lastGap === 0 ? '今天刚记过' : lastGap + ' 天前记过');
-      /* v1.17.2：这块换过三轮。最早是「本月记账节奏」31 格点阵 —— 它回答的是
-         「这个月记了哪些天」，一个月看一次就够；后来试「常记」芯片，又和筛选条
-         下面的「最近」撞了，还抢了右侧表单的活。现在只放两件空日子真正缺的事：
-         还剩多少能花（预算余量），这个月已经花在哪（分类构成）。
-         节奏的结论不丢，压到最下面那一行。 */
       var dim = new Date(dRef.getFullYear(), dRef.getMonth() + 1, 0).getDate();
       var dayHit = {}, hitDays = 0, bestRun = 0, run = 0;
       allRecords().forEach(function (r) {
@@ -5155,7 +5126,7 @@
       for (var dn = 1; dn <= dim; dn++) {
         if (dayHit[dn]) { hitDays++; run++; if (run > bestRun) bestRun = run; } else run = 0;
       }
-      /* 本月分类构成：口径和 mSum 完全一致（支出 / 本月 / 截至查看日），
+      /* 本月分类构成：口径 = 支出 / 本月 / 截至查看日，
          取前六，剩下的并成一条「其他 N 类」。颜色直接用筛选条那套分类色，
          和统计页的支出构成、日历格子是同一个色。 */
       var catSum = {}, catTotal = 0;
@@ -5179,32 +5150,6 @@
         mCats = mCats.slice(0, 5);
         mCats.push({ c: '其他 ' + restN + ' 类', v: restV, rest: true });
       }
-      /* 距月底 / 日均可花：把「还剩多少预算」换算成「每天还能花多少」 */
-      var leftDays = Math.max(1, dim - dRef.getDate() + 1);
-      var perDay = remain > 0 ? Math.round(remain / leftDays) : 0;
-      /* 预算余量：fill 是「花费用度」，tick 是「日期进度」。
-         两条针一对，就知道这个月花得比时间快还是慢 —— 比单给一个剩余数字有用。 */
-      var dayPct = Math.min(100, dRef.getDate() / dim * 100);
-      var spentPct = bud > 0 ? Math.min(100, mSum / bud * 100) : 0;
-      var overBud = bud > 0 && mSum > bud;
-      var budgetHTML = bud > 0
-        ? '<div class="de-budget' + (overBud ? ' is-over' : '') + '">' +
-          '<div class="de-bu-top">' +
-          '<span>本月已花 <b>' + fmtMoney(mSum) + '</b></span>' +
-          '<i' + (overBud ? ' class="is-over"' : '') + '>月均 ' + fmtMoney(bud) + '</i>' +
-          '</div>' +
-          '<div class="de-bu-track">' +
-          '<i class="de-bu-fill" style="--w:' + spentPct.toFixed(2) + '%"></i>' +
-          '<i class="de-bu-tick" style="--w:' + dayPct.toFixed(2) + '%" title="今天的进度"></i>' +
-          '</div>' +
-          '<div class="de-bu-foot">' +
-          '<span>剩 ' + leftDays + ' 天</span>' +
-          (overBud
-            ? '<b class="is-over">已超 ' + fmtMoney(mSum - bud) + '</b>'
-            : '<b>今天可花 ' + fmtMoney(perDay) + '</b>') +
-          '</div>' +
-          '</div>'
-        : '';
       var catsHTML = (mCats.length && catTotal > 0)
         ? '<div class="de-cats">' +
           '<div class="de-cats-top"><span>本月花在哪</span>' +
@@ -5236,12 +5181,6 @@
         '<div class="de-title"><strong>这天还没有记录</strong>' +
         '<span>先记一笔，明细和图表就跟着动起来</span></div>' +
         '</div>' +
-        '<div class="de-stats">' +
-        '<span><b>' + fmtMoney(mSum) + '</b><i>本月累计</i></span>' +
-        '<span><b>' + fmtMoney(Math.round(mSum / dRef.getDate())) + '</b><i>本月日均</i></span>' +
-        '<span><b>' + gapText + '</b><i>上次记账</i></span>' +
-        '</div>' +
-        budgetHTML +
         catsHTML +
         '<p class="de-hint">' + actionHint + '</p>' +
         '</div>';
