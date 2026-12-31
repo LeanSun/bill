@@ -13,6 +13,8 @@ cd server
 node server.js
 ```
 
+更省事的方式：双击根目录 `start-ledger.cmd`，它会读 `ledger.local.env`（首次自动从 `ledger.local.env.example` 生成，已加入 `.gitignore`，可写令牌/端口/TUNNEL），并自动打开浏览器。
+
 首次启动会打印一串随机口令，并写进 `server/data/password.txt`：
 
 ```
@@ -42,7 +44,7 @@ GITHUB_TOKEN=github_pat_... LEDGER_PASSWORD='你的长口令' node server/server
 
 同一 WiFi 下，手机直接打开窗口里打印的 `http://本机局域网IP:8787` 就能用（服务默认监听 `0.0.0.0`，若打不开检查 Windows 防火墙是否放行 Node）。
 
-出了家门：把根目录 `start-ledger.cmd` 里的 `TUNNEL` 改成 `1` 再双击，或直接运行：
+出了家门：把根目录 `ledger.local.env`（首次双击 `start-ledger.cmd` 时从 `ledger.local.env.example` 自动生成，已 gitignore）里的 `TUNNEL` 改成 `1` 再双击 `start-ledger.cmd`，或直接运行：
 
 ```bash
 node tools/serve-public.mjs
@@ -163,6 +165,8 @@ docker run -d --name qingzhang \
 | `MAX_BODY_MB` | `8` | 单次请求体上限 |
 | `BACKUP_KEEP` | `20` | 备份保留份数 |
 | `QUIET` | 关 | 设 `1` 关掉逐条请求日志 |
+
+本机使用时这些变量也可直接写在根目录 `ledger.local.env`（每行 `名字=值`，已 gitignore；模板见 `ledger.local.env.example`），改完重新双击 `start-ledger.cmd` 生效；命令行里显式传入的变量优先于该文件。
 
 ---
 

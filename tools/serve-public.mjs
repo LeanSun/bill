@@ -17,6 +17,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { loadEnv } from './load-env.mjs';
+
+/* 单独运行本脚本也读 ledger.local.env（token、端口、数据目录等都在那） */
+loadEnv();
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = String(process.env.PORT || 8787);
@@ -131,17 +135,8 @@ async function waitServer(ms) {
 
 /* ---------------- 主流程 ---------------- */
 async function main() {
+  /* 先找现成的 cloudflared；没有也先不下载 —— 先让本机服务起来，下载放在就绪之后 */
   let cfPath = findCloudflared();
-  if (!cfPath) {
-    try {
-      cfPath = await downloadCloudflared();
-    } catch (e) {
-      console.error('\n[轻账] 自动准备 cloudflared 失败：' + e.message);
-      console.error('        可以手动装一个再来：winget install --id Cloudflare.cloudflared');
-      console.error('        或者从 https://github.com/cloudflare/cloudflared/releases 下载后放进 server/bin/');
-      process.exit(1);
-    }
-  }
 
   const server = spawn(process.execPath, [path.join(ROOT, 'server', 'server.js')], {
     cwd: ROOT, env: process.env, stdio: 'inherit'
@@ -170,6 +165,17 @@ async function main() {
     return;
   }
   log('本机服务已就绪：' + ORIGIN + (health.mode ? '（' + health.mode + '）' : ''));
+
+  if (!cfPath) {
+    try {
+      cfPath = await downloadCloudflared();
+    } catch (e) {
+      console.error('\n[轻账] 公网隧道暂不可用（cloudflared 没准备好）：' + e.message);
+      console.error('        本机和同一 WiFi 照常能记账：' + ORIGIN);
+      console.error('        想开公网：先 winget install --id Cloudflare.cloudflared 再双击 start-ledger.cmd');
+      return;
+    }
+  }
 
   log('正在建立公网隧道（Cloudflare）…');
   cf = spawn(cfPath, ['tunnel', '--no-autoupdate', '--url', ORIGIN], {
