@@ -27,6 +27,7 @@
   var pendingConflictSha = null;
   var lastSync = 0;
   var conflictEl = null;
+  var selfHost = '';             // 本页面自己就是轻账后端时，记下同源地址
 
   /* ---------------- 配置 ---------------- */
   function loadCfg() {
@@ -446,7 +447,7 @@
     if ($('syncRepo')) $('syncRepo').value = known ? (cfg.owner + '/' + cfg.repo) : '';
     if ($('syncBranch') && !$('syncBranch').value) $('syncBranch').value = known ? (cfg.branch || '') : '';
     if ($('syncPath') && !$('syncPath').value) $('syncPath').value = known ? (cfg.path || '') : '';
-    if ($('syncUrl') && !$('syncUrl').value) $('syncUrl').value = cfg.url || '';
+    if ($('syncUrl') && !$('syncUrl').value) $('syncUrl').value = cfg.url || selfHost;
   }
 
   function activeMode() {
@@ -457,7 +458,7 @@
   function open() {
     var mask = $('syncMask');
     if (!mask) return;
-    if ($('syncUrl')) $('syncUrl').value = cfg.url || '';
+    if ($('syncUrl')) $('syncUrl').value = cfg.url || selfHost;
     if ($('syncPw')) $('syncPw').value = '';
     var known = !!(cfg.owner && cfg.repo);
     if ($('syncBranch')) $('syncBranch').value = known ? (cfg.branch || '') : '';
@@ -721,9 +722,33 @@
   }
 
   /* ---------------- 绑定 ---------------- */
+  /* 如果这个页面本身就是轻账后端（自建服务器 / 公网隧道）发出来的，地址栏就是服务器地址：
+     同源访问不用跨域，把服务器地址预填成当前地址，新设备只要填口令。
+     GitHub Pages 上没有 /api/health，天然跳过，不会污染线上站的默认值。 */
+  function probeSelfHost() {
+    if (!/^https?:$/.test(location.protocol)) return;
+    if (/\.github\.io$/i.test(location.hostname)) return;
+    if (typeof fetch !== 'function') return;
+    fetch('/api/health', { cache: 'no-store' }).then(function (r) {
+      return r.ok ? r.json() : null;
+    }).then(function (j) {
+      if (!j || !j.ok) return;
+      selfHost = location.origin;
+      if (!cfg.token && !cfg.owner && !cfg.url) {
+        cfg.mode = 'http';
+        cfg.url = selfHost;
+      } else if (cfg.mode === 'http' && !cfg.url) {
+        cfg.url = selfHost;
+      }
+      var mask = $('syncMask');
+      if (mask && !mask.hidden) applyMode();
+    }).catch(function () { /* 不是后端发的页面，跳过 */ });
+  }
+
   function bind() {
     var q = api();
     if (q && typeof q.onStoreChange === 'function') q.onStoreChange(onLocalChange);
+    probeSelfHost();
 
     /* 两个入口：侧栏「云同步」+ 窄屏顶栏图标（手机侧栏脚部被隐藏） */
     var openBtns = document.querySelectorAll('#syncBtn, #syncBtnM');

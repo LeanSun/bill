@@ -32,6 +32,14 @@ set "GH_OWNER=LeanSun"
 set "GH_REPO=bill-data"
 set "GH_BRANCH=main"
 
+rem ===== 手机 / 外网访问开关 =====
+rem 改成 1 = 额外开一条 Cloudflare 临时公网隧道，窗口里会打印一个
+rem https://xxxx.trycloudflare.com 地址，手机 / 外网打开它就能记账，
+rem 数据仍存你上面的 GitHub 私有仓库（或 server\data），不需要改路由器。
+rem 首次使用会自动下载 cloudflared（约 40 MB）到 server\bin\，之后秒开。
+rem 0 = 只在本机 / 同一 WiFi 局域网用（窗口里会显示局域网地址）。
+set "TUNNEL=0"
+
 rem ============================================================
 
 where node >nul 2>nul
@@ -60,7 +68,13 @@ echo.
 rem 服务起来后自动打开浏览器（2 秒后，避免抢在监听前）
 start "" powershell -NoProfile -WindowStyle Hidden -Command "Start-Sleep -Seconds 2; Start-Process 'http://127.0.0.1:%PORT%/'"
 
-node server\server.js
+if "%TUNNEL%"=="1" (
+  echo   公网   开启 Cloudflare 临时隧道，地址见下方输出
+  echo.
+  node tools\serve-public.mjs
+) else (
+  node server\server.js
+)
 
 echo.
 echo   服务已停止。按任意键关闭。

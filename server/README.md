@@ -38,6 +38,21 @@ GITHUB_TOKEN=github_pat_... LEDGER_PASSWORD='你的长口令' node server/server
 
 也可用 `GH_OWNER` / `GH_REPO` / `GH_BRANCH` 指定别的私有仓库。此时 `/api/state` 返回仓库里的 `private-data.json`（种子）与 `state.json`（增量），和 GitHub 令牌模式完全同构 —— 老设备填令牌、新设备填口令可以共用同一个仓库。不想连仓库就不设 `GITHUB_TOKEN`，数据照旧落 `server/data/`。
 
+### 手机 / 外网访问
+
+同一 WiFi 下，手机直接打开窗口里打印的 `http://本机局域网IP:8787` 就能用（服务默认监听 `0.0.0.0`，若打不开检查 Windows 防火墙是否放行 Node）。
+
+出了家门：把根目录 `start-ledger.cmd` 里的 `TUNNEL` 改成 `1` 再双击，或直接运行：
+
+```bash
+node tools/serve-public.mjs
+```
+
+脚本会启动本机服务并拉起一条 Cloudflare 临时隧道，打印 `https://xxxx.trycloudflare.com`。这个地址本身就是站点本体（同源，不用往 `ALLOWED_ORIGINS` 里加东西），手机打开后「云同步 → 自建服务器」，服务器地址会自动填成当前地址，只填访问口令。第一次会下载 `cloudflared` 到 `server/bin/`（约 40 MB；网络慢时可先 `winget install --id Cloudflare.cloudflared`，或从 GitHub releases 手动下载放进 `server/bin/`）。
+
+- 临时隧道地址每次重启都会变，域名也是公开的 —— 安全边界只有访问口令，用完关窗口即断开。
+- 想固定域名：用 `cloudflared tunnel login` + 命名隧道绑自己的域名，或按上面「方案 A」放到 VPS。
+
 想指定自己的口令，用环境变量：
 
 ```bash

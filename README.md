@@ -58,6 +58,7 @@
 - **自建服务器（口令登录，无需 GitHub 令牌）**：填服务器地址 + 访问口令即可登录，口令换取 30 天有效的凭证；登录后可看到完整账本，防抖推送、切页与轮询拉取，靠 `rev` 做冲突检测、两边都改过时给二选一，**不做隐式合并**。
   - **GitHub 代理模式（数据仍存私有仓库，推荐）**：在服务端环境变量 / `start-ledger.cmd` 填一次有 `bill-data` 读写权限的 `GITHUB_TOKEN`，服务端代持令牌代理读写私有仓库的 `private-data.json`（种子）+ `state.json`（增量）。所有设备只用「服务器地址 + 访问口令」登录、不再填 GitHub 令牌，令牌绝不下发浏览器；老设备用令牌、新设备用口令可共用同一仓库。
   - **本机存储模式**：不填 `GITHUB_TOKEN` 时数据落 `server/data/`；如需从私有仓库迁过来，用 `node tools/migrate-to-server.mjs <private-data.json 或备份.json> <服务器地址> <口令>` 一次导入。
+  - **手机 / 外网访问**：把 `start-ledger.cmd` 里的 `TUNNEL` 改成 `1` 再双击（或 `node tools/serve-public.mjs`），启动后会打印一个 `https://xxxx.trycloudflare.com` 地址，手机 / 外网打开它，「云同步 → 自建服务器」的服务器地址已自动填好，只填访问口令即可；数据仍存你的 GitHub 私有仓库（或 `server/data`）。同一 WiFi 也能直接用窗口里打印的 `http://本机IP:8787`。首次会自动下载 cloudflared（约 40 MB，网络慢时可先 `winget install --id Cloudflare.cloudflared`）。临时地址每次重启都会变，关窗口即断开。
 - **导出 / 导入备份**（整份 JSON），换域名、换设备、防手滑。
 
 ---
