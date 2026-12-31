@@ -211,8 +211,9 @@
       return str.length + ':' + h;
     } catch (e) { return String((d.records || []).length); }
   }
-  /* 自建服务器：/api/state 返回整份增量 store（含 rev），
-     与 GitHub 的 private-data.json 种子不同 —— 全部记录都在 added 里。 */
+  /* 自建服务器：/api/state 返回整份增量 store（含 rev）；
+     代理模式下还会带上 seed（私有仓库的 private-data.json 全量种子），
+     与 GitHub 模式同构 —— SEED 取 seed.records，增量取其余字段。 */
   function fetchHttpState(c) {
     var base = String(c.url || '').replace(/\/+$/, '');
     if (!base) return Promise.reject(new Error('没有服务器地址'));
@@ -251,15 +252,16 @@
         return fetchHttpState(cfg).then(function (remote) {
           window.__cubeDataReady = true;
           window.QZ_CACHE = { store: remote, cube: (window.QZ_CACHE && window.QZ_CACHE.cube) || null };
-          window.QZ_SEED = null;
+          window.QZ_SEED = (remote && remote.seed && Array.isArray(remote.seed.records)) ? remote.seed : null;
           if (window.QZ_VAULT_KEY && window.QZVault) {
             window.QZVault.save(window.QZ_VAULT_KEY, 'ledger', remote);
+            if (window.QZ_SEED) window.QZVault.save(window.QZ_VAULT_KEY, 'seed', window.QZ_SEED);
           }
-          resolve(settle({}, ''));
+          resolve(settle(window.QZ_SEED || {}, ''));
         }, function (e) {
           /* 服务器暂时连不上：有机密屉离线副本仍可用，只是提示一下 */
           window.__cubeDataReady = true;
-          resolve(settle({}, offline ? '暂时连不上服务器，先显示本机上次保存的账' : ((e && e.message) || '读取服务器数据失败')));
+          resolve(settle(window.QZ_SEED || {}, offline ? '暂时连不上服务器，先显示本机上次保存的账' : ((e && e.message) || '读取服务器数据失败')));
         });
       }, function () {
         window.__cubeDataReady = true;

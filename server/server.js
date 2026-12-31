@@ -31,6 +31,18 @@ const MAX_BODY = Math.max(1, Number(process.env.MAX_BODY_MB || 8)) * 1024 * 1024
 const BACKUP_KEEP = Math.max(1, Number(process.env.BACKUP_KEEP || 20));
 const QUIET = process.env.QUIET === '1';
 
+/* GitHub 代理模式：服务端持有 GitHub 令牌（只存在于本机/服务器环境变量），
+   前端只需口令登录 server.js，数据照旧落在私有仓库 LeanSun/bill-data。
+   这样所有设备都不必填 GitHub 令牌，仓库里的 state.json 仍是唯一真身。 */
+const GH_TOKEN = (process.env.GITHUB_TOKEN || '').trim();
+const GH_OWNER = process.env.GH_OWNER || 'LeanSun';
+const GH_REPO = process.env.GH_REPO || 'bill-data';
+const GH_BRANCH = process.env.GH_BRANCH || 'main';
+const GH_DATA_FILE = process.env.GH_DATA_FILE || 'private-data.json';
+const GH_STATE_FILE = process.env.GH_STATE_FILE || 'state.json';
+const GH_API = (process.env.GH_API || 'https://api.github.com').replace(/\/+$/, '');
+const PROXY_MODE = !!GH_TOKEN;
+
 /* 允许跨域的来源。线上静态站（GitHub Pages）要访问这里，必须列进来。
    ALLOWED_ORIGINS="https://leansun.github.io,http://127.0.0.1:8787" */
 const ORIGINS = (process.env.ALLOWED_ORIGINS || '*')
@@ -452,6 +464,101 @@ function serveStatic(req, res, pathname) {
   fs.createReadStream(file).pipe(res);
 }
 
+/* ---------------- GitHub 代理驱动 ---------------- */
+function ghHeaders() {
+  return {
+    'Accept': 'application/vnd.github+json',
+    'X-GitHub-Api-Version': '2022-11-28',
+    'Authorization': 'Bearer ' + GH_TOKEN,
+    'User-Agent': 'qingzhang-ledger'
+  };
+}
+function ghContentUrl(file, withRef) {
+  return GH_API + '/repos/' + encodeURIComponent(GH_OWNER) + '/' + encodeURIComponent(GH_REPO) +
+    '/contents/' + String(file).split('/').map(encodeURIComponent).join('/') +
+    (withRef ? ('?ref=' + encodeURIComponent(GH_BRANCH)) : '');
+}
+function parseJsonSafe(text) { try { return text ? JSON.parse(text) : null; } catch (e) { return null; } }
+
+async function ghGet(file) {
+  const r = await fetch(ghContentUrl(file, true), { headers: ghHeaders() });
+  if (r.status === 404) return { status: 404, data: null, sha: '' };
+  if (!r.ok) {
+    const e = new Error('读取 ' + file + ' 失败（GitHub HTTP ' + r.status + '）');
+    e.ghStatus = r.status;
+    throw e;
+  }
+  const j = await r.json();
+  let text = '';
+  if (j && j.encoding === 'base64' && j.content) {
+    text = Buffer.from(String(j.content).replace(/\s+/g, ''), 'base64').toString('utf8');
+  }
+  return { status: 200, data: parseJsonSafe(text), sha: (j && j.sha) || '' };
+}
+
+async function ghPut(file, contentStr, sha, message) {
+  const body = { message, content: Buffer.from(contentStr, 'utf8').toString('base64'), branch: GH_BRANCH };
+  if (sha) body.sha = sha;
+  const r = await fetch(ghContentUrl(file, false), {
+    method: 'PUT', headers: Object.assign({ 'Content-Type': 'application/json' }, ghHeaders()),
+    body: JSON.stringify(body)
+  });
+  if (r.status === 409 || r.status === 422) return { conflict: true };
+  if (!r.ok) {
+    const e = new Error('写入 ' + file + ' 失败（GitHub HTTP ' + r.status + '）');
+    e.ghStatus = r.status;
+    throw e;
+  }
+  const j = await r.json();
+  return { ok: true, sha: (j && j.content && j.content.sha) || '' };
+}
+
+/* 读一份完整快照：seed（private-data.json 全量种子）+ delta（state.json 增量）
+   与前端原有 GitHub 模式完全同构，老设备用令牌、新设备用口令可共用同一仓库。 */
+async function proxyRead() {
+  const [seedR, stateR] = await Promise.all([
+    ghGet(GH_DATA_FILE).catch(e => ({ status: e.ghStatus || 500, err: e.message })),
+    ghGet(GH_STATE_FILE).catch(e => ({ status: e.ghStatus || 500, err: e.message }))
+  ]);
+  const seed = (seedR.status === 200 && seedR.data && Array.isArray(seedR.data.records)) ? seedR.data : null;
+  const st = (stateR.status === 200 && stateR.data) ? stateR.data : null;
+  const delta = {
+    rev: Number(st && st.rev) || 0,
+    updatedAt: (st && st.updatedAt) || null,
+    added: Array.isArray(st && st.added) ? st.added : [],
+    edited: (st && st.edited && typeof st.edited === 'object' && !Array.isArray(st.edited)) ? st.edited : {},
+    deleted: Array.isArray(st && st.deleted) ? st.deleted : [],
+    theme: (st && st.theme === 'dark') ? 'dark' : 'light',
+    layout: cleanLayout(st && st.layout),
+    weights: cleanWeights(st && st.weights),
+    weightCleared: cleanWeightCleared(st && st.weightCleared),
+    pay: cleanPay(st && st.pay)
+  };
+  return { seed, delta, sha: stateR.sha || '', error: (seedR.err || stateR.err) || '' };
+}
+
+async function proxyWrite(body, opts) {
+  opts = opts || {};
+  const check = validatePayload(body);
+  if (check.error) return { invalid: check.error };
+  const cur = await proxyRead();
+  if (cur.error && !cur.seed && !cur.delta.rev) return { upstreamError: cur.error };
+  if (!opts.import && Number(body.rev) !== cur.delta.rev) {
+    return { conflict: true, current: Object.assign({ seed: cur.seed, sha: cur.sha }, cur.delta) };
+  }
+  const next = Object.assign({}, check.value, {
+    rev: cur.delta.rev + 1,
+    updatedAt: new Date().toISOString()
+  });
+  const msg = (opts.import ? 'import: ' : 'sync: ') + new Date().toLocaleString('zh-CN', { hour12: false }) + ' · rev ' + next.rev;
+  const put = await ghPut(GH_STATE_FILE, JSON.stringify(next, null, 2) + '\n', cur.sha, msg);
+  if (put.conflict) {
+    const again = await proxyRead();
+    return { conflict: true, current: Object.assign({ seed: again.seed, sha: again.sha }, again.delta) };
+  }
+  return { state: Object.assign({ seed: cur.seed, sha: put.sha }, next) };
+}
+
 /* ---------------- API ---------------- */
 async function handleApi(req, res, pathname) {
   const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
@@ -462,6 +569,8 @@ async function handleApi(req, res, pathname) {
       rev: STATE.rev,
       records: STATE.added.length,
       updatedAt: STATE.updatedAt,
+      mode: PROXY_MODE ? 'github-proxy' : 'local',
+      repo: PROXY_MODE ? (GH_OWNER + '/' + GH_REPO) : '',
       time: new Date().toISOString()
     });
   }
@@ -486,6 +595,13 @@ async function handleApi(req, res, pathname) {
   }
 
   if (pathname === '/api/state' && req.method === 'GET') {
+    if (PROXY_MODE) {
+      try {
+        const snap = await proxyRead();
+        if (snap.error && !snap.seed && !snap.delta.rev) return sendJson(req, res, 502, { error: snap.error });
+        return sendJson(req, res, 200, Object.assign({ seed: snap.seed, sha: snap.sha }, snap.delta));
+      } catch (e) { return sendJson(req, res, 502, { error: e.message }); }
+    }
     return sendJson(req, res, 200, STATE);
   }
 
@@ -493,6 +609,17 @@ async function handleApi(req, res, pathname) {
     let body;
     try { body = JSON.parse(await readBody(req) || '{}'); }
     catch (e) { return sendJson(req, res, 400, { error: '请求体不是合法 JSON' }); }
+    if (PROXY_MODE) {
+      try {
+        const r = await proxyWrite(body);
+        if (r.invalid) return sendJson(req, res, 422, { error: r.invalid });
+        if (r.upstreamError) return sendJson(req, res, 502, { error: r.upstreamError });
+        if (r.conflict) return sendJson(req, res, 409, {
+          error: '版本冲突：云端仓库已被改动', conflict: true, current: r.current
+        });
+        return sendJson(req, res, 200, r.state);
+      } catch (e) { return sendJson(req, res, 502, { error: e.message }); }
+    }
     const check = validatePayload(body);
     if (check.error) return sendJson(req, res, 422, { error: check.error });
 
@@ -516,7 +643,14 @@ async function handleApi(req, res, pathname) {
   }
 
   if (pathname === '/api/export' && req.method === 'GET') {
-    const body = Buffer.from(JSON.stringify({ type: 'qingzhang-backup', exportedAt: new Date().toISOString(), state: STATE }, null, 2));
+    let exportState = STATE;
+    if (PROXY_MODE) {
+      try {
+        const snap = await proxyRead();
+        exportState = Object.assign({ seed: snap.seed, sha: snap.sha }, snap.delta);
+      } catch (e) { return sendJson(req, res, 502, { error: e.message }); }
+    }
+    const body = Buffer.from(JSON.stringify({ type: 'qingzhang-backup', exportedAt: new Date().toISOString(), state: exportState }, null, 2));
     res.writeHead(200, Object.assign({
       'Content-Type': 'application/json; charset=utf-8',
       'Content-Length': body.length,
@@ -531,6 +665,15 @@ async function handleApi(req, res, pathname) {
     try { body = JSON.parse(await readBody(req) || '{}'); }
     catch (e) { return sendJson(req, res, 400, { error: '请求体不是合法 JSON' }); }
     const src = body.state && typeof body.state === 'object' ? body.state : body;
+    if (PROXY_MODE) {
+      try {
+        const r = await proxyWrite(src, { import: true });
+        if (r.invalid) return sendJson(req, res, 422, { error: r.invalid });
+        if (r.upstreamError) return sendJson(req, res, 502, { error: r.upstreamError });
+        if (r.conflict) return sendJson(req, res, 409, { error: '版本冲突：云端仓库已被改动', conflict: true, current: r.current });
+        return sendJson(req, res, 200, r.state);
+      } catch (e) { return sendJson(req, res, 502, { error: e.message }); }
+    }
     const check = validatePayload(src);
     if (check.error) return sendJson(req, res, 422, { error: check.error });
     const next = Object.assign({}, check.value, {
@@ -590,7 +733,8 @@ server.listen(PORT, HOST, () => {
       }
     }
   }
-  console.log('[ledger] 数据目录 ' + DATA_DIR + ' · 当前 rev ' + STATE.rev);
+  if (PROXY_MODE) console.log('[ledger] GitHub 代理模式：数据存于 ' + GH_OWNER + '/' + GH_REPO + '（' + GH_BRANCH + '），前端只需访问口令');
+  else console.log('[ledger] 数据目录 ' + DATA_DIR + ' · 当前 rev ' + STATE.rev);
   console.log('[ledger] 允许来源 ' + (ORIGINS.join(', ') || '(无)'));
 });
 

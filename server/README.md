@@ -30,6 +30,14 @@ node server.js
 node tools/migrate-to-server.mjs <private-data.json 或备份.json> http://127.0.0.1:8787
 ```
 
+想让**数据继续存在 GitHub 私有仓库**、而所有设备只用口令登录：设一个 `GITHUB_TOKEN`（有 `bill-data` 的 Contents 读写权限），服务端会代持它代理读写仓库，令牌绝不下发浏览器：
+
+```bash
+GITHUB_TOKEN=github_pat_... LEDGER_PASSWORD='你的长口令' node server/server.js
+```
+
+也可用 `GH_OWNER` / `GH_REPO` / `GH_BRANCH` 指定别的私有仓库。此时 `/api/state` 返回仓库里的 `private-data.json`（种子）与 `state.json`（增量），和 GitHub 令牌模式完全同构 —— 老设备填令牌、新设备填口令可以共用同一个仓库。不想连仓库就不设 `GITHUB_TOKEN`，数据照旧落 `server/data/`。
+
 想指定自己的口令，用环境变量：
 
 ```bash

@@ -23,6 +23,15 @@ set "LEDGER_DATA="
 rem 想自己定口令就填这里；留空 = 首次运行自动生成并写入 password.txt
 set "LEDGER_PASSWORD="
 
+rem ===== 数据存在 GitHub 私有仓库（推荐，所有设备只需口令登录）=====
+rem 在这里填一个有 bill-data 仓库 Contents 读写权限的 GitHub 令牌；
+rem 令牌只留在本机这个脚本里，不会发给任何浏览器。
+rem 留空 = 数据存在本机 server\data（不连仓库）。
+set "GITHUB_TOKEN="
+set "GH_OWNER=LeanSun"
+set "GH_REPO=bill-data"
+set "GH_BRANCH=main"
+
 rem ============================================================
 
 where node >nul 2>nul
@@ -42,6 +51,8 @@ echo   轻账 · 本地服务
 echo   站点   http://127.0.0.1:%PORT%
 echo   手机   http://本机局域网IP:%PORT%  ^(见下面启动日志或 ipconfig^)
 echo   口令   %~dp0server\data\password.txt
+if defined GITHUB_TOKEN echo   数据   GitHub 私有仓库 %GH_OWNER%/%GH_REPO% ^(令牌只在本机^)
+if not defined GITHUB_TOKEN echo   数据   本机 server\data
 echo.
 echo   关闭此窗口即停止服务。
 echo.
