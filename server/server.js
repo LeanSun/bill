@@ -120,7 +120,9 @@ function cleanPay(o) {
 function cleanLayout(L) {
   if (!L || typeof L !== 'object' || !Array.isArray(L.order)) return null;
   const v = Number(L.v);
-  if (![1, 2, 3, 4, 5, 6, 7].includes(v)) return null;
+  /* 布局版本号随前端 DEFAULT_LAYOUT.v 递增（现已到 19），只要求是正整数，
+     不再列白名单 —— 否则每次前端升版都要同步改后端，一漏就整块排布存不进去 */
+  if (!Number.isInteger(v) || v < 1 || v > 9999) return null;
   const order = L.order.map(x => String(x).slice(0, 32)).slice(0, 40);
   const spans = {};
   if (L.spans && typeof L.spans === 'object') {
@@ -329,13 +331,23 @@ function corsHeaders(req) {
   return h;
 }
 
+/* 基础安全响应头：所有响应统一带上。CSP 放行内联脚本（站点大量内联初始化与
+   拼接 SVG），主要用来挡住外链脚本/对象/框架嵌套与点击劫持。 */
+const SEC_HEADERS = {
+  'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com http: https:; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'",
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'SAMEORIGIN',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()'
+};
+
 function sendJson(req, res, code, obj) {
   const body = Buffer.from(JSON.stringify(obj));
   res.writeHead(code, Object.assign({
     'Content-Type': 'application/json; charset=utf-8',
     'Content-Length': body.length,
     'Cache-Control': 'no-store'
-  }, corsHeaders(req)));
+  }, SEC_HEADERS, corsHeaders(req)));
   res.end(body);
 }
 
@@ -344,7 +356,7 @@ function sendText(req, res, code, text) {
   res.writeHead(code, Object.assign({
     'Content-Type': 'text/plain; charset=utf-8',
     'Content-Length': body.length
-  }, corsHeaders(req)));
+  }, SEC_HEADERS, corsHeaders(req)));
   res.end(body);
 }
 
@@ -404,7 +416,7 @@ function serveStatic(req, res, pathname) {
   const etag = 'W/"' + st.size.toString(16) + '-' + st.mtimeMs.toString(16) + '"';
 
   if (req.headers['if-none-match'] === etag) {
-    res.writeHead(304, Object.assign({ ETag: etag }, corsHeaders(req)));
+    res.writeHead(304, Object.assign({ ETag: etag }, SEC_HEADERS, corsHeaders(req)));
     return res.end();
   }
 
@@ -416,7 +428,7 @@ function serveStatic(req, res, pathname) {
       (st.size > 300 * 1024 ? 'public, max-age=604800' : 'public, max-age=300'),
     'X-Content-Type-Options': 'nosniff'
   };
-  Object.assign(headers, corsHeaders(req));
+  Object.assign(headers, SEC_HEADERS, corsHeaders(req));
 
   const wantsGzip = GZIP_TYPES.test(type) && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
   if (wantsGzip) {

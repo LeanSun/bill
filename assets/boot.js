@@ -27,12 +27,13 @@
     try { return JSON.parse(raw); } catch (e) { return null; }
   }
 
-  /* 门禁条件全部满足才算「链接了我的仓库」：
-     GitHub 模式 + owner/repo 对得上 + token 在有效期内。
-     只填了仓库名、令牌过期、换成自建服务器，都不放行。 */
+  /* 门禁条件：两条路都要求 token 在有效期内。
+     GitHub 模式（默认）：owner/repo 必须是主人那一个私有仓库；
+     自建服务器 http 模式：填了服务器地址就算连上，不需要 GitHub 令牌 ——
+     登录口令换来的令牌由 sync.js 保管，这里只凭它放行本机数据。 */
   function gate(c) {
-    if (!c || c.mode === 'http') return false;
-    if (!c.token || !(Number(c.exp) * 1000 > Date.now())) return false;
+    if (!c || !c.token || !(Number(c.exp) * 1000 > Date.now())) return false;
+    if (c.mode === 'http') return !!c.url;
     var o = String(c.owner || '').toLowerCase();
     var r = String(c.repo || '').toLowerCase();
     return o === OWNER.toLowerCase() && r === REPO.toLowerCase();
@@ -115,7 +116,7 @@
     window.BILL_DATA = data;
     state.active = !!d;
     state.error = err || '';
-    state.from = d ? OWNER + '/' + REPO + '/' + DATA_FILE : '';
+    state.from = d ? (cfg && cfg.mode === 'http' ? String(cfg.url) : OWNER + '/' + REPO + '/' + DATA_FILE) : '';
     return data;
   }
 
@@ -125,9 +126,10 @@
   /* 门禁状态是同步的：app.js 一加载就要知道该不该读本机副本 */
   window.QZGate = {
     ok: ok,
-    owner: ok ? OWNER : '',
-    repo: ok ? REPO : '',
-    reason: ok ? '' : (cfg && cfg.token ? '凭证已过期' : '这台设备还没连上私有仓库')
+    owner: ok && (!cfg || cfg.mode !== 'http') ? OWNER : '',
+    repo: ok && (!cfg || cfg.mode !== 'http') ? REPO : '',
+    reason: ok ? '' : (cfg && cfg.token ? '凭证已过期' :
+      (cfg && cfg.mode === 'http' ? '这台设备还没连上服务器' : '这台设备还没连上私有仓库'))
   };
   /* 解密后的本机副本：只有门禁通过才可能有值 */
   window.QZ_CACHE = null;
@@ -136,8 +138,11 @@
   /* 密屉钥匙：令牌 + 仓库名派生。拿不到就是 null，本机副本谁也打不开。 */
   function vaultKey() {
     if (!ok || !window.QZVault || !window.QZVault.supported) return Promise.resolve(null);
-    return window.QZVault.derive(cfg.token, 'qingzhang::' + OWNER + '/' + REPO)
-      .catch(function () { return null; });
+    /* 自建服务器每次登录换发令牌，不能拿它派生密钥（重登就解不开本机副本）；
+       用固定的服务器地址做盐，保证重登后离线副本照样能打开。 */
+    var tok = cfg.mode === 'http' ? String(cfg.url) : cfg.token;
+    var salt = cfg.mode === 'http' ? 'qingzhang::http::' + String(cfg.url) : 'qingzhang::' + OWNER + '/' + REPO;
+    return window.QZVault.derive(tok, salt).catch(function () { return null; });
   }
 
   /* 打开密屉，顺手把老版本明文搬家：读出来、重新封好、删掉明文键。
@@ -206,6 +211,20 @@
       return str.length + ':' + h;
     } catch (e) { return String((d.records || []).length); }
   }
+  /* 自建服务器：/api/state 返回整份增量 store（含 rev），
+     与 GitHub 的 private-data.json 种子不同 —— 全部记录都在 added 里。 */
+  function fetchHttpState(c) {
+    var base = String(c.url || '').replace(/\/+$/, '');
+    if (!base) return Promise.reject(new Error('没有服务器地址'));
+    return fetch(base + '/api/state', {
+      headers: { 'Authorization': 'Bearer ' + c.token, 'Accept': 'application/json' },
+      cache: 'no-store'
+    }).then(function (r) {
+      if (r.status === 401 || r.status === 403) throw new Error('服务器登录已过期');
+      if (!r.ok) throw new Error('服务器 HTTP ' + r.status);
+      return r.json();
+    });
+  }
   function cubeReload(updated) {
     if (!updated) return;
     try {
@@ -221,6 +240,31 @@
       /* 没连仓库：不取、不读、不留 —— 本机就是一本空账本 */
       window.QZ_CACHE = null;
       resolve(settle(null, ''));
+      return;
+    }
+    if (cfg.mode === 'http') {
+      /* 自建服务器模式：先从密屉读离线副本，再向服务器拉真身。
+         服务器那份作为 QZ_CACHE.store 交给 app.js（SEED 留空，全量账在 added 里）。 */
+      var httpBoot = vaultKey().then(hydrate);
+      httpBoot.then(function () {
+        var offline = window.QZ_CACHE && window.QZ_CACHE.store;
+        return fetchHttpState(cfg).then(function (remote) {
+          window.__cubeDataReady = true;
+          window.QZ_CACHE = { store: remote, cube: (window.QZ_CACHE && window.QZ_CACHE.cube) || null };
+          window.QZ_SEED = null;
+          if (window.QZ_VAULT_KEY && window.QZVault) {
+            window.QZVault.save(window.QZ_VAULT_KEY, 'ledger', remote);
+          }
+          resolve(settle({}, ''));
+        }, function (e) {
+          /* 服务器暂时连不上：有机密屉离线副本仍可用，只是提示一下 */
+          window.__cubeDataReady = true;
+          resolve(settle({}, offline ? '暂时连不上服务器，先显示本机上次保存的账' : ((e && e.message) || '读取服务器数据失败')));
+        });
+      }, function () {
+        window.__cubeDataReady = true;
+        resolve(settle(null, ''));
+      });
       return;
     }
     var boot = vaultKey().then(hydrate);

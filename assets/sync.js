@@ -434,11 +434,11 @@
       segs[i].setAttribute('aria-selected', segs[i].getAttribute('data-mode') === mode ? 'true' : 'false');
     }
     var pwLabel = $('syncPwLabel');
-    if (pwLabel) pwLabel.textContent = mode === 'github' ? '访问令牌' : '访问口令';
+    if (pwLabel) pwLabel.textContent = mode === 'github' ? '访问令牌' : '登录口令';
     var pw = $('syncPw');
     if (pw) {
       pw.placeholder = mode === 'github' ? 'github_pat_… （只给这一个仓库的 Contents 读写）'
-        : '服务器首次启动时生成的那串口令';
+        : '服务器启动时生成的访问口令（不用 GitHub 令牌）';
     }
     /* 这台机器从没连过就是一片空白 —— 不替别人预填任何仓库信息（v1.0.46）。
        连过（或令牌过期但仓库还在）才把上次填的放回去。 */
@@ -562,7 +562,14 @@
         setStatus('已登录，正在对齐数据…');
         return httpDriver.read().then(function (res) {
           if (!res.ok) throw new Error(res.message || '读取失败');
-          return align(res.state, '');
+          return Promise.resolve(align(res.state, '')).then(function () {
+            /* 页面启动时还没凭证、门禁是关的；登录后刷一次让 boot.js 重判门禁，
+               从服务器拉全量账本并解除「未解锁」。GitHub 路径同理。 */
+            if (window.QZPrivate && window.QZPrivate.needsReload(cfg)) {
+              setStatus('已登录，正在载入数据…');
+              setTimeout(function () { location.reload(); }, 400);
+            }
+          });
         });
       });
   }
@@ -631,7 +638,7 @@
     saveCfg();
     /* 断开就等于「这台机器上不该再有账本」：内存、密屉、明文一起清，
        再刷一次让门禁重新判定。仓库里那份原样保留。 */
-    setStatus('已断开，本机副本已清除 · 数据仍在私有仓库里');
+    setStatus('已断开，本机副本已清除 · 数据仍在' + (cfg.mode === 'http' ? '服务器' : '私有仓库') + '里');
     render();
     if (window.QZPrivate && window.QZPrivate.dropIfActive) window.QZPrivate.dropIfActive();
     setTimeout(function () { location.reload(); }, 260);
