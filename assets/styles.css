@@ -1007,9 +1007,6 @@ html[data-theme="dark"] .cal-item:hover {
 .dlc-total { font-style: normal; font-size: var(--fs-lg); font-weight: 700; color: var(--ink); white-space: nowrap; font-variant-numeric: tabular-nums; }
 /* 收入行垫底，跟上面五类之间空出一道，一眼分出「花出去的」和「进账的」 */
 .dl-cat.is-inc { margin-top: 14px; }
-.day-empty { display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 48px 18px; text-align: center; background: var(--surface-2); border: 1px dashed var(--border); border-radius: var(--radius-sm); }
-.day-empty strong { font-size: var(--fs-lg); }
-.day-empty span { font-size: var(--fs-xs); color: var(--muted); }
 
 /* 今日统计：三张图 */
 .ins-title { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-top: 0; padding-top: 0; border-top: 0; flex: 0 0 auto; }
@@ -4057,8 +4054,7 @@ html[data-theme="dark"] .cal-cell.is-today { animation-name: todayCellBreathCalD
   }
 }
 
-/* v1.0.63 补充：空状态结论字号 + 缩窄支出构成控件 */
-.day-empty .de-hint { font-size: var(--fs-xs); }
+/* v1.0.63 补充：缩窄支出构成控件 */
 /* 支出构成：金额/占比滑块缩窄，和年份控件宽度更协调 */
 .donut-mode.seg { min-width: 0; width: 176px; flex: 0 0 auto; }
 .donut-mode.seg button { font-size: var(--fs-xs); }
@@ -4082,7 +4078,7 @@ input, button, .rs-amt, .ins-key { font-variant-numeric: tabular-nums; }
 
 /* 2. 空状态线条图标 */
 .empty-ico { width: 34px; height: 34px; fill: none; stroke: var(--muted); stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; opacity: .7; }
-.day-empty .empty-ico, .spend-empty .empty-ico { margin-bottom: 2px; }
+.spend-empty .empty-ico { margin-bottom: 2px; }
 .spend-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; }
 
 /* 3. 卡片按压反馈：短暂缩一下，松开靠 transition 复原 */
@@ -5286,84 +5282,6 @@ html[data-theme="dark"] .cal-more {
 .ds-meta span { font-size: var(--fs-3xs); }
 .ds-meta b { font-size: var(--fs-xs); }
 
-/* ==================================================================
-   v1.0.97 · 天页空状态从「占位」变成「有内容的卡」
-   ----------------------------------------------------------------
-   原来是一块虚线框：一个灰线日历图标、一句「这天还没有记录」、三格数字、
-   一句「用左侧的表单记下第一笔」。右半边全空，虚线框又让它更像「加载失败」。
-   现在换成实底卡：
-     · 左上圆角图标 + 标题 + 一句说明（说清这块是干什么的）
-     · 三格数字（本月累计 / 距月均预算 / 上次记账）
-     · 近 7 日小柱，今天那根是主色，点一下跳过去
-     · 最后一行给结论：距月底还有几天、每天还能花多少
-   ================================================================== */
-.day-empty {
-  display: block; padding: 15px 15px 13px; text-align: left;
-  background: linear-gradient(180deg, var(--surface), var(--surface-2));
-  border: 1px solid var(--border); border-radius: var(--radius);
-  box-shadow: var(--shadow-sm);
-}
-.de-head { display: flex; align-items: center; gap: 11px; }
-.de-ico {
-  flex: 0 0 auto; width: 40px; height: 40px; border-radius: var(--radius-sm);
-  display: grid; place-items: center; color: var(--primary);
-  background: color-mix(in srgb, var(--primary) 10%, var(--surface));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 20%, transparent);
-}
-.de-ico .empty-ico { width: 21px; height: 21px; margin: 0; stroke: currentColor; opacity: .92; }
-.day-empty .de-title { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.day-empty .de-title strong { font-size: var(--fs-md); font-weight: 700; letter-spacing: -.01em; }
-.day-empty .de-title span { font-size: var(--fs-2xs); color: var(--muted); }
-/* 空日子只留「本月花在哪」分类构成：一根堆叠条看构成，两列图例看金额 */
-.de-cats {
-  margin-top: 11px; padding: 9px 11px 10px; border-radius: var(--radius-sm);
-  background: var(--surface); border: 1px solid var(--border);
-}
-
-/* 本月分类构成：一根堆叠条看构成，两列图例看金额；点图例下钻到该类明细 */
-.de-cats-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.de-cats-top span { font-size: var(--fs-xs); font-weight: 700; color: var(--text); }
-.de-cats-top i { font-size: var(--fs-3xs); font-style: normal; color: var(--muted); white-space: nowrap; }
-.de-cats-bar {
-  display: flex; gap: 2px; height: 9px; margin: 8px 0 9px;
-  border-radius: 999px; overflow: hidden;
-}
-.de-cats-bar i { flex: 1 1 var(--w, 0%); min-width: 3px; background: var(--c, var(--primary)); }
-.de-cats-bar i:first-child { border-radius: 999px 0 0 999px; }
-.de-cats-bar i:last-child { border-radius: 0 999px 999px 0; }
-.de-cats-legend { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 8px; }
-.de-cl {
-  -webkit-appearance: none; appearance: none;
-  display: flex; align-items: center; gap: 6px; min-width: 0;
-  padding: 3px 5px; margin: 0 -5px; border: 0; border-radius: 6px;
-  background: none; color: var(--text); font: inherit; font-size: var(--fs-3xs);
-  text-align: left; cursor: pointer; transition: background .14s ease;
-}
-.de-cl::before {
-  content: ''; flex: 0 0 auto; width: 6px; height: 6px; border-radius: 2px;
-  background: var(--c, var(--primary));
-}
-.de-cl span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.de-cl b {
-  flex: 0 0 auto; margin-left: auto; font-size: var(--fs-3xs); font-weight: 700;
-  color: color-mix(in srgb, var(--text) 66%, var(--muted));
-  font-variant-numeric: tabular-nums;
-}
-.de-cl:hover { background: color-mix(in srgb, var(--c, var(--primary)) 9%, transparent); }
-.de-cl.is-rest { cursor: default; }
-/* 触屏上 18px 高的图例项太难点，抬到 26px；这一块只在手机上变高十几像素 */
-@media (max-width: 620px) {
-  .de-cl { padding: 5px 6px; }
-}
-/* 结论那一行：空状态里唯一「能立刻拿去做决定」的一句，给它一点颜色 */
-.day-empty .de-hint {
-  margin: 11px 0 0; padding: 7px 10px; border-radius: var(--radius-sm); text-align: center;
-  font-size: var(--fs-2xs); font-weight: 600; line-height: 1.45;
-  color: color-mix(in srgb, var(--primary) 72%, var(--text));
-  background: color-mix(in srgb, var(--primary) 8%, var(--surface));
-}
-html[data-theme="dark"] .day-empty { background: linear-gradient(180deg, var(--surface-2), var(--surface)); }
-html[data-theme="dark"] .de-cats { background: var(--surface); }
 
 /* ==================================================================
    v1.0.97 · 手机端天页压进一屏（只作用于 ≤620px）

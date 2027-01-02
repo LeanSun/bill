@@ -10,7 +10,7 @@
 
   /* 资源版本：本地静态页每次发布都得换 URL，否则浏览器会拿 max-age=600
      的旧副本 —— 改了样式/脚本却在页面上看不见，多半就是这一层。 */
-  var ASSET_V = '1.26.0';
+  var ASSET_V = '1.27.0';
 
   /* ---------------- 常量 ----------------
      SEED / 年份不再是脚本加载时就算好的常量：私人数据要等门禁脚本
@@ -5456,83 +5456,8 @@
         '<em class="dlc-total">' + (g === '收入' ? '+' : '−') + fmtYuan(gr.total) + '</em>' +
         '</div>';
     }).join('');
-    if (!catRowsHTML) {
-      /* 空日子：只留「本月花在哪」（分类构成）和一句记账节奏结论。
-         预算余量条 / 本月累计 / 本月日均 / 上次记账已按用户要求移除，
-         不再和右侧「还剩多少」等卡片重复。 */
-      var dRef = new Date(key + 'T00:00:00');
-      var ym = key.slice(0, 7);
-      var dim = new Date(dRef.getFullYear(), dRef.getMonth() + 1, 0).getDate();
-      var dayHit = {}, hitDays = 0, bestRun = 0, run = 0;
-      allRecords().forEach(function (r) {
-        if (r.type === 'income' || !r.date) return;
-        if (String(r.date).slice(0, 7) !== ym) return;
-        var dd = Number(String(r.date).slice(8, 10));
-        if (dd >= 1 && dd <= dim) dayHit[dd] = true;
-      });
-      for (var dn = 1; dn <= dim; dn++) {
-        if (dayHit[dn]) { hitDays++; run++; if (run > bestRun) bestRun = run; } else run = 0;
-      }
-      /* 本月分类构成：口径 = 支出 / 本月 / 截至查看日，
-         取前六，剩下的并成一条「其他 N 类」。颜色直接用筛选条那套分类色，
-         和统计页的支出构成、日历格子是同一个色。 */
-      var catSum = {}, catTotal = 0;
-      allRecords().forEach(function (r) {
-        if (r.type === 'income' || !r.date) return;
-        var rk = String(r.date);
-        if (rk.slice(0, 7) !== ym || rk > key) return;
-        var cc = r.category || '其它';
-        catSum[cc] = (catSum[cc] || 0) + r.amount;
-        catTotal += r.amount;
-      });
-      var catN = Object.keys(catSum).length;
-      var mCats = Object.keys(catSum).map(function (cc) {
-        return { c: cc, v: catSum[cc] };
-      }).sort(function (x, y) {
-        return y.v - x.v || EXPENSE_CATS.indexOf(x.c) - EXPENSE_CATS.indexOf(y.c);
-      });
-      if (mCats.length > 6) {
-        var restN = mCats.length - 5, restV = 0;
-        for (var ri = 5; ri < mCats.length; ri++) restV += mCats[ri].v;
-        mCats = mCats.slice(0, 5);
-        mCats.push({ c: '其他 ' + restN + ' 类', v: restV, rest: true });
-      }
-      var catsHTML = (mCats.length && catTotal > 0)
-        ? '<div class="de-cats">' +
-          '<div class="de-cats-top"><span>本月花在哪</span>' +
-          '<i>' + catN + ' 类 · ' + fmtMoney(catTotal) + '</i></div>' +
-          '<div class="de-cats-bar">' + mCats.map(function (o) {
-            var oc = o.rest ? 'var(--muted)' : catColor(p, o.c);
-            return '<i style="--c:' + oc + ';--w:' + (o.v / catTotal * 100).toFixed(2) + '%"></i>';
-          }).join('') + '</div>' +
-          '<div class="de-cats-legend">' + mCats.map(function (o) {
-            var oc = o.rest ? 'var(--muted)' : catColor(p, o.c);
-            var inner = '<span>' + esc(o.c) + '</span><b>' + fmtMoney(o.v) + '</b>';
-            if (o.rest) return '<span class="de-cl is-rest" style="--c:' + oc + '">' + inner + '</span>';
-            return '<button type="button" class="de-cl" style="--c:' + oc + '"' +
-              ' data-de-cat="' + esc(o.c) + '"' +
-              ' data-de-y="' + dRef.getFullYear() + '"' +
-              ' data-de-m="' + (dRef.getMonth() + 1) + '"' +
-              ' title="看「' + esc(o.c) + '」这个月的明细">' + inner + '</button>';
-          }).join('') + '</div>' +
-          '</div>'
-        : '';
-      var actionHint = hitDays > 0
-        ? '本月记了 ' + hitDays + ' 天 · 最长连着 ' + bestRun + ' 天'
-        : '这个月还没记过一笔，从今天开始';
-      catRowsHTML =
-        '<div class="day-empty">' +
-        '<div class="de-head">' +
-        '<span class="de-ico"><svg class="empty-ico" viewBox="0 0 24 24" aria-hidden="true">' +
-        '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/><path d="M9 15h6"/></svg></span>' +
-        '<div class="de-title"><strong>这天还没有记录</strong>' +
-        '<span>先记一笔，明细和图表就跟着动起来</span></div>' +
-        '</div>' +
-        catsHTML +
-        '<p class="de-hint">' + actionHint + '</p>' +
-        '</div>';
-    }
-
+    /* v1.27.0：空日子不再显示「这天还没有记录」板块（含本月分类构成与记账节奏），
+       catRowsHTML 留空，只保留当日明细标题、同期对比与随笔。 */
     quickCatManual = false;
     var qIdx = quickType === 'income' ? 1 : 0;
     var quickHTML =
@@ -10007,19 +9932,6 @@
           resetSegInd(qSeg);
         }
         fillQuickCats();
-        return;
-      }
-
-      /* v1.17.2：本月分类图例点一下 —— 直接看这个类这个月的明细。
-         和统计页热力矩阵点格子是同一条下钻路径，口径一致。 */
-      var dcl = e.target.closest('[data-de-cat]');
-      if (dcl) {
-        jumpToDetail({
-          reset: true, category: dcl.getAttribute('data-de-cat'),
-          scale: 'month',
-          year: Number(dcl.getAttribute('data-de-y')),
-          month: Number(dcl.getAttribute('data-de-m'))
-        });
         return;
       }
 
