@@ -50,7 +50,7 @@ GITHUB_TOKEN=github_pat_... LEDGER_PASSWORD='你的长口令' node server/server
 node tools/serve-public.mjs
 ```
 
-脚本会启动本机服务并拉起一条公网隧道，打印一个 https 地址：优先 Cloudflare 临时隧道 `https://xxxx.trycloudflare.com`；若 Cloudflare 对本机出口限流（429）或 cloudflared 没准备好，自动换备用通道——先用 Tunnelmole（自动装到 `server/bin/tm/`，免注册、无提醒页，实测首屏几秒、拉全部账本约 4 秒），再不行用 Pinggy（走系统自带 ssh，免安装，`https://xxxx.free.pinggy.net` 或 `*.run.pinggy-free.link`，首次打开有英文提醒页点「Enter site」，免费版最长约 1 小时、速度慢；会自动挑选连得通的 Pinggy 入口 IP）。这个地址本身就是站点本体（同源，不用往 `ALLOWED_ORIGINS` 里加东西），手机打开后「云同步 → 自建服务器」，服务器地址会自动填成当前地址，只填访问口令。第一次会下载 `cloudflared` 到 `server/bin/`（约 40 MB；网络慢时可先 `winget install --id Cloudflare.cloudflared`，或从 GitHub releases 手动下载放进 `server/bin/`）。
+双击 `start-ledger.cmd` 会自动找本机 Node（系统 PATH、常见安装目录、与 WorkBuddy 自带的那份），不用手动把 Node 加进环境变量。脚本会启动本机服务并拉起一条公网隧道，打印一个 https 地址：优先 Cloudflare 临时隧道 `https://xxxx.trycloudflare.com`；若 Cloudflare 对本机出口限流（429）或 cloudflared 没准备好，自动换备用通道——先用 Tunnelmole（自动装到 `server/bin/tm/`，免注册、无提醒页，实测首屏几秒、拉全部账本约 4 秒），再不行用 Pinggy（走系统自带 ssh，免安装，`https://xxxx.free.pinggy.net` 或 `*.run.pinggy-free.link`，首次打开有英文提醒页点「Enter site」，免费版最长约 1 小时、速度慢；会自动挑选连得通的 Pinggy 入口 IP）。这个地址本身就是站点本体（同源，不用往 `ALLOWED_ORIGINS` 里加东西），手机打开后「云同步 → 自建服务器」，服务器地址会自动填成当前地址，只填访问口令。第一次会下载 `cloudflared` 到 `server/bin/`（约 40 MB；网络慢时可先 `winget install --id Cloudflare.cloudflared`，或从 GitHub releases 手动下载放进 `server/bin/`）。
 
 - 临时隧道地址每次重启都会变，域名也是公开的 —— 安全边界只有访问口令，用完关窗口即断开；备用通道到期/断开后本机与局域网照常可用。
 - 想固定域名：用 `cloudflared tunnel login` + 命名隧道绑自己的域名，或按上面「方案 A」放到 VPS。

@@ -130,6 +130,15 @@ function findTunnelmole() {
   return fs.existsSync(TM_ENTRY) ? TM_ENTRY : '';
 }
 
+/* 用「当前这个 node」自带的 npm-cli.js 来装包：双击启动时 PATH 里可能根本没有 npm
+   （node 是脚本自己找出来的），退一步才去 PATH 里喊 npm */
+function npmRunner(args) {
+  const cli = path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js');
+  if (fs.existsSync(cli)) return { cmd: process.execPath, args: [cli].concat(args), opts: {} };
+  if (isWin) return { cmd: 'npm.cmd', args, opts: { shell: true } };
+  return { cmd: 'npm', args, opts: {} };
+}
+
 function installTunnelmole() {
   if (findTunnelmole()) return TM_ENTRY;
   log('正在安装备用隧道组件 Tunnelmole 到 server/bin/tm/（约 20 秒，只有第一次需要）…');
@@ -137,12 +146,12 @@ function installTunnelmole() {
     fs.mkdirSync(TM_DIR, { recursive: true });
     const pkg = path.join(TM_DIR, 'package.json');
     if (!fs.existsSync(pkg)) fs.writeFileSync(pkg, JSON.stringify({ name: 'qz-tunnel', private: true, version: '1.0.0' }, null, 2));
-    const npm = 'npm';
     const regs = ['https://registry.npmmirror.com', ''];
     for (const reg of regs) {
       const args = ['install', 'tunnelmole', '--no-audit', '--no-fund', '--loglevel=error'];
       if (reg) args.push('--registry=' + reg);
-      const r = spawnSync(npm, args, { cwd: TM_DIR, stdio: 'inherit', shell: isWin, timeout: 150000 });
+      const spec = npmRunner(args);
+      const r = spawnSync(spec.cmd, spec.args, Object.assign({ cwd: TM_DIR, stdio: 'inherit', timeout: 150000 }, spec.opts));
       if (findTunnelmole()) return TM_ENTRY;
       if (r.error) log('npm 调用失败：' + r.error.message);
     }
@@ -159,12 +168,38 @@ function findSsh() {
   const list = r.status === 0
     ? r.stdout.split(/\r?\n/).map(s => s.trim()).filter(Boolean).filter(p => fs.existsSync(p))
     : [];
-  /* Windows 自带的 System32\OpenSSH\ssh.exe 连 Pinggy 会认证失败/解析到不通的 IP；
-     如果 PATH 里还有 Git / WorkBuddy 自带的 ssh，优先用它，系统 ssh 垫底 */
+  /* Windows 自带的 System32\OpenSSH\ssh.exe 连 Pinggy 会认证失败（它带上了本机用户名 lean，
+     Pinggy 直接拒绝）；Git 自带的 ssh 不带用户名才能进。系统 ssh 垫底，Git / WorkBuddy 带的优先。
+     双击启动时 PATH 里往往只有系统 ssh，所以要自己去常见安装位置翻 Git 的 ssh。 */
   const sys = isWin ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'OpenSSH', 'ssh.exe') : '';
+  if (!sys) return list[0] || '';
+
+  const extra = [];
+  const pf = process.env.ProgramFiles || 'C:\\Program Files';
+  const pf86 = process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)';
+  const lad = process.env.LOCALAPPDATA || '';
+  const up = process.env.USERPROFILE || '';
+  const gitRoots = [
+    path.join(pf, 'Git'), path.join(pf86, 'Git'), lad && path.join(lad, 'Programs', 'Git'),
+    path.join(pf, 'Git', 'mingw64'), path.join(pf, 'Git', 'mingw32')
+  ].filter(Boolean);
+  for (const g of gitRoots) {
+    extra.push(path.join(g, 'usr', 'bin', 'ssh.exe'));
+    extra.push(path.join(g, 'bin', 'ssh.exe'));
+  }
+  /* WorkBuddy 自带的 PortableGit（版本目录，取最新一个） */
+  const pgBase = up && path.join(up, '.workbuddy', 'binaries', 'PortableGit', 'versions');
+  if (pgBase && fs.existsSync(pgBase)) {
+    try {
+      for (const v of fs.readdirSync(pgBase).sort().reverse()) {
+        extra.push(path.join(pgBase, v, 'usr', 'bin', 'ssh.exe'));
+      }
+    } catch (e) { /* ignore */ }
+  }
   const prefer = list.filter(p => p.toLowerCase() !== sys.toLowerCase());
+  for (const c of extra) if (fs.existsSync(c) && !prefer.includes(c)) prefer.push(c);
   if (prefer.length) return prefer[0];
-  if (sys && fs.existsSync(sys)) return sys;
+  if (fs.existsSync(sys)) return sys;
   return list[0] || '';
 }
 
@@ -292,12 +327,12 @@ async function main() {
   }
 
   /* 跑一个隧道进程：拿到地址 resolve(true)（之后进程继续跑），失败/超时 resolve(false) 好换下一个 */
-  function runTunnel(kind, cmd, args, urlRe, timeoutMs) {
+  function runTunnel(kind, cmd, args, urlRe, timeoutMs, extraEnv) {
     return new Promise((resolve) => {
       let done = false;
       let abandoned = false;
       let buf = '';
-      const p = spawn(cmd, args, { cwd: ROOT, env: process.env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+      const p = spawn(cmd, args, { cwd: ROOT, env: Object.assign({}, process.env, extraEnv || {}), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
       child = p;
       const finish = (ok) => {
         if (done) return;
@@ -382,7 +417,9 @@ async function main() {
       process.execPath,
       [tmEntry, PORT],
       /https:\/\/[a-z0-9-]+\.tunnelmole\.net/i,
-      30000
+      30000,
+      /* 关掉遥测：遥测域名解析失败时会抛未捕获异常，把整条隧道进程带崩（实测踩过） */
+      { TUNNELMOLE_TELEMETRY: '0' }
     );
     if (ok) return;
   }

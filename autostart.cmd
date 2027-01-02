@@ -6,7 +6,7 @@ cd /d "%~dp0"
 rem  Add / remove a Startup shortcut.
 rem  Run this file to add; run "autostart.cmd uninstall" to remove.
 
-where node >nul 2>nul
+call "%~dp0tools\find-node.cmd"
 if errorlevel 1 (
   echo [x] Node.js 18+ not found. Install from https://nodejs.org
   echo.
@@ -14,7 +14,7 @@ if errorlevel 1 (
   exit /b 1
 )
 
-node tools\autostart.mjs %*
+"%QZ_NODE%" tools\autostart.mjs %*
 
 echo.
 pause
