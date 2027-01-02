@@ -10,7 +10,7 @@
 
   /* 资源版本：本地静态页每次发布都得换 URL，否则浏览器会拿 max-age=600
      的旧副本 —— 改了样式/脚本却在页面上看不见，多半就是这一层。 */
-  var ASSET_V = '1.27.0';
+  var ASSET_V = '1.28.0';
 
   /* ---------------- 常量 ----------------
      SEED / 年份不再是脚本加载时就算好的常量：私人数据要等门禁脚本
@@ -5671,7 +5671,7 @@
         var tip = key + ' · 无记录';
         if (e || inc) tip = key + ' · ' + (e ? '支 ' + fmtBig(e) : '') + (e && inc ? ' · ' : '') + (inc ? '收 ' + fmtBig(inc) : '');
         if (nd) tip += ' · ' + nd + ' 篇随笔';
-        tip += ' · 点开看月历';
+        tip += ' · 点开看当日';
         var cls = 'ym-day' + ((e || inc) ? ' has' : '') + (nd ? ' has-note' : '') + (key === today ? ' is-today' : '') +
           (inc ? ' is-in' : '') + (e ? ' is-out' : '');
         grid += '<button type="button" class="' + cls + '" data-date="' + key +
@@ -6420,7 +6420,7 @@
   function noteInlineHTML(host) {
     var cur = noteInline;
     if (!cur) return '';
-    var ta = '<textarea class="ni-ta" data-ni-ta rows="4" spellcheck="false" aria-label="随笔内容（Markdown）" placeholder="随手记点什么…支持 Markdown：**加粗**、*斜体*、~~删除线~~、标题、- 列表、1. 序号、&gt; 引用、--- 分割线、`代码`、[链接](https://…)；可直接粘贴或拖入图片">' + esc(cur.draft || '') + '</textarea>';
+    var ta = '<textarea class="ni-ta" data-ni-ta rows="8" spellcheck="false" aria-label="随笔内容（Markdown）">' + esc(cur.draft || '') + '</textarea>';
     /* 天页的工具条 / 头 / 脚常驻在 .day-notes 上，编辑时保留同样的 .dn-item-head，
        只把正文换成输入框，输入框上沿与渲染正文严格对齐、不跳位 */
     if (host === 'day') {
@@ -9427,6 +9427,11 @@
 
     bindSeg($('calendarYear'), 'data-cy', function (v) {
       state.calendarYear = Number(v);
+      /* v1.28.0：年历格子跟随 calMonth.year，切年份时同步，否则年历板不动 */
+      if (state.calMonth.year !== Number(v)) {
+        state.calMonth = { year: Number(v), month: state.calMonth.month };
+        state.focusDate = '';
+      }
       renderCalendar(palette());
     });
 
@@ -9947,10 +9952,16 @@
 
       var ym = e.target.closest('.ym-day[data-date]');
       if (ym) {
-        /* v1.0.105：点年历格子直接下钻到对应月份的月历，和点月份标题一致，
-           少一次「先跳到那天、再切月」的翻页。想看某天，进月历后再点格子。 */
-        var mk = /^(\d{4})-(\d{2})/.exec(ym.dataset.date);
-        if (mk) gotoMonth(Number(mk[1]), Number(mk[2]));
+        /* v1.28.0：点年历格子直接跳到那一天的当日页；想看整月，点月格空白处或月份标题 */
+        jumpToDay(ym.dataset.date);
+        return;
+      }
+
+      /* v1.28.0：点月格空白处（格子之间的缝、卡片留白）跳到该月月历 */
+      var ymTile = e.target.closest('article.ym');
+      if (ymTile && !e.target.closest('button')) {
+        var ymh = ymTile.querySelector('.ym-head[data-month]');
+        if (ymh) gotoMonth(state.calMonth.year, Number(ymh.dataset.month));
         return;
       }
 

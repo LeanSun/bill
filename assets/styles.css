@@ -6144,7 +6144,7 @@ html[data-theme="dark"] .ym-day .ym-note { opacity: .46; }
 .nt-act.is-del:hover { color: var(--danger); background: var(--danger-soft); }
 
 /* ---- Markdown 渲染正文（随笔页 / 天页随笔共用） ---- */
-.nt-body { font-size: var(--fs-sm); line-height: 1.72; color: var(--text); word-break: break-word; }
+.nt-body { font-size: var(--fs-md); line-height: 1.75; color: var(--text); word-break: break-word; }
 .nt-body p { margin: 0 0 6px; }
 .nt-body p:last-child { margin-bottom: 0; }
 .nt-body ul, .nt-body ol { margin: 4px 0 6px; padding-left: 20px; }
@@ -6243,10 +6243,10 @@ html[data-theme="dark"] .ym-day .ym-note { opacity: .46; }
 .ni-tools button:active { transform: scale(.95); }
 .ni-vr { width: 1px; height: 14px; background: var(--border); margin: 0 2px; }
 .ni-ta {
-  display: block; width: 100%; box-sizing: border-box; min-height: 92px; max-height: 420px;
-  padding: 9px 11px; border: 0; outline: none; resize: none; overflow-y: auto;
+  display: block; width: 100%; box-sizing: border-box; min-height: 190px; max-height: 520px;
+  padding: 10px 12px; border: 0; outline: none; resize: none; overflow-y: auto;
   background: var(--surface); color: var(--text);
-  font-family: var(--font); font-size: var(--fs-sm); line-height: 1.7;
+  font-family: var(--font); font-size: var(--fs-md); line-height: 1.75;
   white-space: pre-wrap; word-break: break-word;
 }
 .ni-ta::placeholder { color: var(--muted); }
@@ -6255,7 +6255,7 @@ html[data-theme="dark"] .ym-day .ym-note { opacity: .46; }
   padding: 4px 9px 6px; font-size: var(--fs-3xs); color: var(--muted);
 }
 .ni-status { color: var(--primary); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.nt-side .ni-ta { max-height: 320px; }
+.nt-side .ni-ta { max-height: 480px; }
 
 /* ---- 图片灯箱 ---- */
 .note-lightbox {
@@ -6608,4 +6608,4 @@ html[data-theme="dark"] .ym-day .ym-note { opacity: .46; }
 }
 .dn-item.is-editing { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
 .note-inline.is-bare { border: 0; box-shadow: none; background: transparent; overflow: hidden; }
-.note-inline.is-bare .ni-ta { padding: 0; min-height: 80px; }
+.note-inline.is-bare .ni-ta { padding: 0; min-height: 190px; }
