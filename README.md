@@ -59,6 +59,7 @@
   - **GitHub 代理模式（数据仍存私有仓库，推荐）**：在 `ledger.local.env`（首次双击 `start-ledger.cmd` 自动生成的本机文件，不进仓库）或服务端环境变量里填一次有 `bill-data` 读写权限的 `GITHUB_TOKEN`，服务端代持令牌代理读写私有仓库的 `private-data.json`（种子）+ `state.json`（增量）。所有设备只用「服务器地址 + 访问口令」登录、不再填 GitHub 令牌，令牌绝不下发浏览器；老设备用令牌、新设备用口令可共用同一仓库。
   - **本机存储模式**：`ledger.local.env` 里不填 `GITHUB_TOKEN` 时数据落 `server/data/`；如需从私有仓库迁过来，用 `node tools/migrate-to-server.mjs <private-data.json 或备份.json> <服务器地址> <口令>` 一次导入。
   - **手机 / 外网访问**：把 `ledger.local.env` 里的 `TUNNEL` 改成 `1` 再双击 `start-ledger.cmd`（或 `node tools/serve-public.mjs`），启动后会打印一个 `https://xxxx.trycloudflare.com` 地址，手机 / 外网打开它，「云同步 → 自建服务器」的服务器地址已自动填好，只填访问口令即可；数据仍存你的 GitHub 私有仓库（或 `server/data`）。同一 WiFi 也能直接用窗口里打印的 `http://本机IP:8787`。首次会自动下载 cloudflared（约 40 MB，网络慢时可先 `winget install --id Cloudflare.cloudflared`）。临时隧道被 Cloudflare 限流（429）时会自动改用备用通道：先用 Tunnelmole（自动装到 `server\bin\tm\`，免注册、打开直达，实测首屏几秒、拉全部账本约 4 秒），再不行用 Pinggy（走系统自带 ssh，首次打开有英文提醒页点「Enter site」，免费版最长约 1 小时、速度慢）；本机和同一 WiFi 照常不受影响。临时地址每次重启都会变，关窗口即断开。双击 `start-ledger.cmd` 会自动找本机 Node（系统 PATH、常见安装目录、WorkBuddy 自带的那份都查），不用手动配环境变量。
+- **写入失败可手动强制上传**：写入云端失败（断网、隧道断开、代理 502）或两边有冲突时，顶部红色提示会带「强制上传」按钮并一直留到处理完；云同步面板的「立即同步」旁也有同名按钮。点了会以本机账本为准整份覆盖云端：先读云端最新基线，云端版本比本机新时先弹确认；网络类失败自动退避重试 2 次，成功后更新版本号并自动收起提示。
 - **导出 / 导入备份**（整份 JSON），换域名、换设备、防手滑。
 
 ---

@@ -17,7 +17,7 @@ var CACHE = 'qz-v1';
    app.js 的 ?v= 它是不认识的，于是 skipWaiting 永远不触发、页面里
    那条「有新版本」就永远弹不出来（v1.0.88 上线后一直没人见过它，
    原因就在这里）。改这一个字符，换版当天就能收到提示。 */
-var BUILD = '1.21.3';
+var BUILD = '1.21.4';
 /* 超过这个体积就不进缓存：超大响应塞进来只会挤占配额 */
 var MAX_ENTRY = 6 * 1024 * 1024;
 
@@ -99,6 +99,10 @@ self.addEventListener('fetch', function (e) {
   var url;
   try { url = new URL(req.url); } catch (err) { return; }
   if (url.origin !== self.location.origin) return;
+  /* v1.21.4：/api/ 都是数据接口（登录、读写 state、备份），一律直连不走缓存。
+     同源访问时 GET /api/state 原来被 staleWhileRevalidate 命中旧缓存，
+     拉取总是滞后一版，强制上传也会读到旧 rev 撞 409。 */
+  if (url.pathname.indexOf('/api/') === 0) return;
 
   /* 页面：网络优先，失败才用缓存 */
   if (req.mode === 'navigate') {

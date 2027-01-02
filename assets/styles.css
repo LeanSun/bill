@@ -5995,9 +5995,19 @@ body.ov-focus-on .save-alert, body.ov-focus-on .amount-peek { display:none !impo
 .save-alert[hidden] { display:none; }
 .save-alert .sa-ico { grid-row:1/3; width:22px; height:22px; border-radius:50%; display:grid; place-items:center;
   background:var(--danger); color:#fff; font-size: var(--fs-sm); font-weight: 700; }
+.save-alert.has-act .sa-ico { grid-row:1/4; align-self:start; }
 .save-alert .sa-main { font-size: var(--fs-xs); font-weight:700; color:var(--text); }
 .save-alert .sa-sub { font-size: var(--fs-2xs); color:var(--text-2); line-height:1.5; }
-.save-alert button { grid-column:3; grid-row:1/3; width:22px; height:22px; border:0; border-radius: var(--radius-xs);
+.save-alert .sa-close { grid-column:3; grid-row:1/3; width:22px; height:22px; border:0; border-radius: var(--radius-xs);
   background:transparent; color:var(--muted); font-size: var(--fs-xl); line-height:1; cursor:pointer; }
-.save-alert button:hover { background:var(--surface-2); }
-.save-alert button:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
+.save-alert.has-act .sa-close { grid-row:1/4; align-self:start; }
+.save-alert .sa-close:hover { background:var(--surface-2); }
+.save-alert .sa-close:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
+/* v1.21.4 · 写入失败 / 冲突提示里的「强制上传」：用本机账本整份覆盖云端 */
+.save-alert .sa-act { grid-column:2; grid-row:3; justify-self:start; margin-top:7px; height:30px; padding:0 14px;
+  border:1px solid var(--danger); border-radius: var(--radius-sm); background:var(--surface); color:var(--danger);
+  font-family:var(--font); font-size: var(--fs-2xs); font-weight:700; cursor:pointer; transition:background .15s, color .15s; }
+.save-alert .sa-act:hover { background:var(--danger); color:#fff; }
+.save-alert .sa-act:disabled { opacity:.55; cursor:default; }
+.save-alert .sa-act:disabled:hover { background:var(--surface); color:var(--danger); }
+.save-alert .sa-act:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }

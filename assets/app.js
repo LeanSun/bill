@@ -10,7 +10,7 @@
 
   /* 资源版本：本地静态页每次发布都得换 URL，否则浏览器会拿 max-age=600
      的旧副本 —— 改了样式/脚本却在页面上看不见，多半就是这一层。 */
-  var ASSET_V = '1.21.3';
+  var ASSET_V = '1.21.4';
 
   /* ---------------- 常量 ----------------
      SEED / 年份不再是脚本加载时就算好的常量：私人数据要等门禁脚本
@@ -8322,7 +8322,12 @@
       state.filters.q = e.target.value; renderBoard();
     }, 180));
     if ($('saveAlert')) $('saveAlert').addEventListener('click', function (e) {
-      if (e.target.closest && e.target.closest('#saveAlertClose')) hideSaveAlert();
+      var st = e.target;
+      if (st && st.closest && st.closest('#saveAlertClose')) { hideSaveAlert(); return; }
+      if (st && st.closest && st.closest('#saveAlertForce')) {
+        if (window.QZSync && typeof window.QZSync.forcePush === 'function') window.QZSync.forcePush();
+        else toast('云同步还没就绪，请稍后再试', 'info');
+      }
     });
     if ($('priciestBody')) $('priciestBody').addEventListener('click', function (e) {
       var b = e.target.closest ? e.target.closest('.pr-row[data-day]') : null;
@@ -9785,13 +9790,22 @@
   function showSaveAlert(msg, sub, kind) {
     var el = $('saveAlert');
     if (!el) return;
-    el.className = 'save-alert' + (kind ? ' is-' + kind : '');
+    var canForce = kind === 'fail';
+    el.className = 'save-alert' + (kind ? ' is-' + kind : '') + (canForce ? ' has-act' : '');
     el.innerHTML = '<i class="sa-ico" aria-hidden="true">!</i>' +
       '<span class="sa-main">' + esc(msg) + '</span>' +
       '<span class="sa-sub">' + esc(sub || '') + '</span>' +
-      '<button type="button" id="saveAlertClose" aria-label="关闭提示">×</button>';
+      (canForce ? '<button type="button" class="sa-act" id="saveAlertForce" title="用本机数据整份覆盖云端">强制上传</button>' : '') +
+      '<button type="button" class="sa-close" id="saveAlertClose" aria-label="关闭提示">×</button>';
     el.hidden = false;
     clearTimeout(saveAlertTimer);
+    if (canForce) {
+      /* v1.21.4：写入失败 / 冲突的提示带「强制上传」，常驻到成功或手动关闭，不自动消失 */
+      var fb = $('saveAlertForce');
+      var sync = window.QZSync && window.QZSync.status ? window.QZSync.status() : null;
+      if (fb && sync && sync.forcing) { fb.disabled = true; fb.textContent = '正在上传…'; }
+      return;
+    }
     if (kind !== 'offline') saveAlertTimer = setTimeout(hideSaveAlert, 12000);
   }
   function hideSaveAlert() {

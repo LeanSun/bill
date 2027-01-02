@@ -22,6 +22,7 @@
   var dirty = false;             // 本地有未推送的改动
   var applying = false;          // 正在写入应用层，期间产生的变更不算"本地改动"
   var busy = false;
+  var forcing = false;           // 正在手动「强制上传」
   var pendingPush = null;
   var pendingConflict = null;
   var pendingConflictSha = null;
@@ -216,21 +217,26 @@
     read: function () {
       return request('/api/state').then(function (r) {
         if (r.status === 401) return { ok: false, code: 'auth', message: '登录已过期' };
-        if (r.status !== 200 || !r.data) return { ok: false, code: 'other', message: 'HTTP ' + r.status };
+        if (r.status !== 200 || !r.data) {
+          return { ok: false, code: 'other', message: (r.data && r.data.error) || ('HTTP ' + r.status) };
+        }
         return { ok: true, state: r.data, sha: '' };
       }, netFail);
     },
     write: function (state, ctx) {
+      /* 服务器按「基线 rev」做乐观锁：body.rev 必须是本次改动所基于的版本（新版本号由服务器 +1）。
+         v1.21.4 之前把 state.rev（已 +1）合并进去盖掉了基线，http 模式每次写入都被判 409。 */
+      var base = ctx && Number.isFinite(Number(ctx.rev)) ? Number(ctx.rev) : 0;
       return request('/api/state', {
         method: 'PUT',
-        body: Object.assign({ rev: ctx && Number.isFinite(Number(ctx.rev)) ? Number(ctx.rev) : 0 }, state)
+        body: Object.assign({}, state, { rev: base })
       }).then(function (r) {
         if (r.status === 200 && r.data) return { ok: true, state: r.data, sha: '' };
         if (r.status === 409 && r.data && r.data.current) {
           return { ok: false, code: 'conflict', current: r.data.current, sha: '' };
         }
         if (r.status === 401) return { ok: false, code: 'auth', message: '登录已过期' };
-        return { ok: false, code: 'other', message: 'HTTP ' + r.status };
+        return { ok: false, code: 'other', message: (r.data && r.data.error) || ('HTTP ' + r.status) };
       }, netFail);
     }
   };
@@ -311,8 +317,101 @@
       }
       if (res.code === 'auth') return expire(res.message);
       setStatus('推送失败：' + (res.message || '未知错误'), 'warn');
-      if (window.QZSaveAlert) window.QZSaveAlert.fail('仓库写入失败：' + (res.message || '未知错误') +
-        '。本地已保存，联网恢复后会自动重试。');
+      if (window.QZSaveAlert) window.QZSaveAlert.fail(remoteName() + '写入失败：' + (res.message || '未知错误') +
+        '。本地已保存，点「强制上传」可立即重试，联网恢复后也会自动重试。');
+    });
+  }
+
+  /* ---------------- 手动强制上传 ----------------
+     写入失败（断网 / 代理 502 / 隧道断开）或冲突后，由用户点「强制上传」触发：
+     以本机账本为准整份覆盖云端。先读一次云端拿最新基线（GitHub 是文件 sha，服务器是 rev），
+     云端版本比本机新时先确认一次，避免另一台设备的改动被无声覆盖；网络类失败自动退避重试。 */
+  function forcePush() {
+    if (forcing) return Promise.resolve(false);
+    var where = cfg.mode === 'github' ? '仓库' : '服务器';
+    if (!connected()) {
+      setStatus('未连接，先连接' + where + '再强制上传', 'warn');
+      if (window.QZSaveAlert) window.QZSaveAlert.fail('还没连上' + where + '，先到「云同步」连接一次，再点「强制上传」。');
+      return Promise.resolve(false);
+    }
+    var snap = localSnapshot();
+    if (!snap || !hasContent(snap)) {
+      setStatus('本机没有可上传的账本数据', 'warn');
+      if (window.QZSaveAlert) window.QZSaveAlert.fail('本机没有可上传的账本数据，已取消强制上传。');
+      return Promise.resolve(false);
+    }
+    forcing = true;
+    paintForceBtn();
+    setStatus('正在强制上传…');
+    var confirmed = false;
+    var waits = [1200, 3500];
+    var retries = 0;
+
+    function attempt() {
+      var readJob = cfg.mode === 'github' ? ghRead() : httpDriver.read();
+      return readJob.then(function (res) {
+        if (!res.ok) {
+          if (res.code === 'auth') { expire(res.message); return { fail: res.message || '登录已过期', expired: true }; }
+          return { fail: res.message || '读取云端失败' };
+        }
+        var remote = res.state;
+        var remoteRev = remote ? (Number(remote.rev) || 0) : 0;
+        if (!confirmed && remote && hasContent(remote) && remoteRev !== Number(cfg.rev)) {
+          var baseText = Number(cfg.rev) >= 0 ? (' rev ' + cfg.rev) : '未对齐';
+          var go = typeof window.confirm === 'function' && window.confirm(
+            '云端现有 rev ' + remoteRev + '，本机基线' + baseText + '。\n' +
+            '强制上传会用本机这份账本整份覆盖云端，确定继续？');
+          if (!go) return { cancel: true };
+          confirmed = true;
+        }
+        var baseRev = Math.max(Number(cfg.rev) || 0, remoteRev);
+        var next = Object.assign({ rev: baseRev + 1, updatedAt: new Date().toISOString() }, snap);
+        var writeJob = cfg.mode === 'github'
+          ? ghWrite(next, { sha: res.sha || '' })
+          : httpDriver.write(next, { rev: baseRev });
+        return writeJob.then(function (w) {
+          if (w.ok) {
+            cfg.rev = Number(w.state && w.state.rev) || next.rev;
+            if (w.sha) cfg.sha = w.sha;
+            dirty = false;
+            lastSync = Date.now();
+            pendingConflict = null;
+            pendingConflictSha = null;
+            saveCfg();
+            setStatus('强制上传成功 · rev ' + cfg.rev);
+            if (window.QZSaveAlert) window.QZSaveAlert.ok();
+            return { ok: true };
+          }
+          if (w.code === 'auth') { expire(w.message); return { fail: w.message || '登录已过期', expired: true }; }
+          if (w.code === 'conflict') return { fail: '云端版本刚被改动' };
+          return { fail: w.message || '写入失败' };
+        });
+      }, function (e) {
+        return { fail: (e && e.message) || '网络不通' };
+      });
+    }
+
+    function loop() {
+      return attempt().then(function (r) {
+        if (r.ok || r.cancel || r.expired || retries >= waits.length) return r;
+        var wait = waits[retries++];
+        setStatus('上传失败（' + r.fail + '），' + (wait / 1000) + ' 秒后重试…', 'warn');
+        return new Promise(function (resolve) { setTimeout(resolve, wait); }).then(loop);
+      });
+    }
+
+    return loop().catch(function (e) {
+      return { fail: (e && e.message) || '网络不通' };
+    }).then(function (r) {
+      forcing = false;
+      refreshMeta();
+      if (r.ok) return true;
+      if (r.cancel) { setStatus('已取消强制上传', 'warn'); return false; }
+      if (r.expired) return false;
+      setStatus('强制上传失败：' + r.fail, 'warn');
+      if (window.QZSaveAlert) window.QZSaveAlert.fail('强制上传失败：' + r.fail +
+        '。本地数据都在，检查网络后再点「强制上传」。');
+      return false;
     });
   }
 
@@ -414,6 +513,21 @@
     var out = $('syncDisconnect');
     if (out) out.disabled = !connected();
     if (conflictEl) conflictEl.hidden = !pendingConflict;
+    paintForceBtn();
+  }
+
+  /* 面板与顶部提示里的「强制上传」按钮跟着连接/上传状态走 */
+  function paintForceBtn() {
+    var f = $('syncForce');
+    if (f) {
+      f.disabled = forcing || !connected();
+      f.textContent = forcing ? '上传中…' : '强制上传';
+    }
+    var a = $('saveAlertForce');
+    if (a) {
+      a.disabled = forcing;
+      a.textContent = forcing ? '正在上传…' : '强制上传';
+    }
   }
 
   function render() {
@@ -781,6 +895,8 @@
     if (c) c.addEventListener('click', function (e) { e.preventDefault(); connect(); });
     var n = $('syncNow');
     if (n) n.addEventListener('click', function (e) { e.preventDefault(); pull('manual'); });
+    var fo = $('syncForce');
+    if (fo) fo.addEventListener('click', function (e) { e.preventDefault(); forcePush(); });
     var d = $('syncDisconnect');
     if (d) d.addEventListener('click', function (e) { e.preventDefault(); disconnect(); });
     var ex = $('syncExport');
@@ -830,7 +946,7 @@
 
   /* 调试口子 */
   window.QZSync = {
-    pull: pull, push: push, open: open,
-    status: function () { return { cfg: cfg, dirty: dirty, conflict: !!pendingConflict }; }
+    pull: pull, push: push, forcePush: forcePush, open: open,
+    status: function () { return { cfg: cfg, dirty: dirty, conflict: !!pendingConflict, forcing: forcing }; }
   };
 })();
