@@ -21,7 +21,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='11' fill='%234a6cf7'/%3E%3Crect x='8' y='21' width='6' height='12' rx='2.5' fill='white' opacity='.55'/%3E%3Crect x='17' y='13' width='6' height='20' rx='2.5' fill='white' opacity='.8'/%3E%3Crect x='26' y='7' width='6' height='26' rx='2.5' fill='white'/%3E%3C/svg%3E" data-page-node-id="ljD9H3EvTZuStNxnHHhOfD">
 <title>轻账 · 收支看板</title>
 <link rel="stylesheet" href="assets/ui-select.css?v=1.0.90">
-<link rel="stylesheet" href="assets/styles.css?v=1.22.0" data-page-node-id="PDhu2Eq2DJOfjhIdpPBdYj">
+<link rel="stylesheet" href="assets/styles.css?v=1.23.0" data-page-node-id="PDhu2Eq2DJOfjhIdpPBdYj">
 </head>
 <body class="is-booting" data-page-node-id="tMyPJ5SSZhJcCq6bXrfJH7">
 <script>setTimeout(function(){document.body.classList.remove("is-booting")},3000)</script>
@@ -649,41 +649,6 @@
 </div>
 
 <!-- ============ 随笔编辑 ============ -->
-<div class="modal-backdrop" id="noteBackdrop" hidden>
-  <div class="modal note-modal" role="dialog" aria-modal="true" aria-labelledby="noteModalTitle">
-    <div class="modal-head">
-      <div><h2 id="noteModalTitle">写随笔</h2><p id="noteModalDesc">随手记点什么，可以贴图、插链接。</p></div>
-      <button type="button" class="icon-btn" id="noteClose" aria-label="关闭">
-        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-      </button>
-    </div>
-    <div class="note-meta">
-      <label class="note-date-field"><span>日期</span><input type="date" id="noteDate"></label>
-      <span class="note-pics" id="notePics">支持粘贴图片、拖入图片或输入链接</span>
-    </div>
-    <div class="note-tools" role="toolbar" aria-label="随笔格式">
-      <button type="button" data-nc="bold" title="加粗" aria-label="加粗"><b>B</b></button>
-      <button type="button" data-nc="italic" title="斜体" aria-label="斜体"><i>I</i></button>
-      <button type="button" data-nc="underline" title="下划线" aria-label="下划线"><u>U</u></button>
-      <span class="note-tools-vr" aria-hidden="true"></span>
-      <button type="button" data-nc="ul" title="无序列表" aria-label="无序列表">• 列表</button>
-      <button type="button" data-nc="ol" title="有序列表" aria-label="有序列表">1. 列表</button>
-      <button type="button" data-nc="quote" title="引用" aria-label="引用">“ 引用</button>
-      <span class="note-tools-vr" aria-hidden="true"></span>
-      <button type="button" data-nc="link" title="插入链接" aria-label="插入链接">链接</button>
-      <button type="button" data-nc="image" title="插入图片" aria-label="插入图片">图片</button>
-    </div>
-    <div class="note-editor is-empty" id="noteEditor" contenteditable="true" role="textbox" aria-multiline="true" aria-label="随笔内容" spellcheck="false" data-placeholder="随手记点什么… 可粘贴图片、拖入图片、输入链接"></div>
-    <input type="file" id="noteFile" accept="image/*" multiple hidden>
-    <p class="form-error" id="noteError" hidden></p>
-    <div class="modal-foot">
-      <button type="button" class="btn btn-ghost" id="noteCancel">取消</button>
-      <button type="button" class="btn btn-primary" id="noteSave">保存</button>
-      <button type="button" class="btn btn-danger" id="noteDelete" hidden>删除</button>
-    </div>
-  </div>
-</div>
-
 <div class="note-lightbox" id="noteLightbox" hidden role="dialog" aria-modal="true" aria-label="查看图片">
   <img id="noteLightboxImg" alt="">
 </div>
@@ -882,7 +847,7 @@
       <svg viewBox="0 0 24 24" fill="none"><path d="M20 11a8 8 0 1 0-2.3 6.6M20 5v6h-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </span>
     <span class="ub-text">
-      <b id="ubTitle">有新版本可用<i class="ub-ver" id="ubVer">v1.22.0</i></b>
+      <b id="ubTitle">有新版本可用<i class="ub-ver" id="ubVer">v1.23.0</i></b>
       <em>按 <kbd>Enter</kbd> 立即刷新，账目和设置都不会丢</em>
     </span>
     <button type="button" class="ub-btn" id="updateNow">立即刷新</button>
@@ -893,12 +858,12 @@
 </div>
 
 <script src="assets/echarts.min.js?v=1.0.90" defer></script>
-<script src="assets/vault.js?v=1.22.0"></script>
-<script src="assets/boot.js?v=1.22.0"></script>
+<script src="assets/vault.js?v=1.23.0"></script>
+<script src="assets/boot.js?v=1.23.0"></script>
 <script src="assets/ui-select.js?v=1.0.90"></script>
-<script src="assets/app.js?v=1.22.0"></script>
+<script src="assets/app.js?v=1.23.0"></script>
 <script>window.addEventListener("load",function(){try{UISelect.init()}catch(e){}});</script>
-<script src="assets/sync.js?v=1.22.0"></script>
+<script src="assets/sync.js?v=1.23.0"></script>
 <script>
 /* 离线加速 + 换版提示（v1.14.0 重写这一段）
    静态资源走本地缓存，页面本身始终取最新（详见 sw.js 顶部说明）。

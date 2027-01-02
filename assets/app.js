@@ -10,7 +10,7 @@
 
   /* 资源版本：本地静态页每次发布都得换 URL，否则浏览器会拿 max-age=600
      的旧副本 —— 改了样式/脚本却在页面上看不见，多半就是这一层。 */
-  var ASSET_V = '1.22.0';
+  var ASSET_V = '1.23.0';
 
   /* ---------------- 常量 ----------------
      SEED / 年份不再是脚本加载时就算好的常量：私人数据要等门禁脚本
@@ -297,11 +297,10 @@
     donutMode: 'month',    /* 支出构成：金额 / 占比 / 月度 / 趋势 */
     weightYear: 'all',
     weightMode: 'daily',   /* v1.15.0：体重 明细 / 月度 */
-    /* v1.22.0 随笔：当前选中日、正在看的月份、搜索词、编辑中的随笔 id */
+    /* v1.23.0 随笔：当前选中日、正在看的月份、搜索词（内联编辑态在随笔模块里） */
     notesDay: '',
     notesCal: { year: 2026, month: 1 },
     notesQuery: '',
-    noteEditingId: null,
     store: { added: [], edited: {}, deleted: [], weights: {}, weightCleared: [], notes: [], pay: null },
     catColors: {},
     layout: null
@@ -4649,21 +4648,14 @@
     var avgTip = statY + ' 年 1–' + yearN + ' 月，每月 1–' + d0.getDate() + ' 日累计之和 ' +
       shortY(yearSum) + ' ÷ ' + yearN + ' 个月 = ' + shortY(yearAvg) +
       (statY === todayY ? '（本月未结束）' : '');
-    var card = '<div class="cmp-card">' +
-      '<div class="cmp-card-top">' +
-      '<span class="cmp-card-title">本月 · 上月 · 今年月均</span>' +
-      '<div class="cmp-deltas">' +
-      deltaHTML('较上月', vLast, lastTip) +
-      deltaHTML('较月均', vAvg, avgTip) +
-      '</div></div>' +
+    var barsHTML =
       barRow('本月', cur.sum, true) +
       barRow('上月', last.sum, false) +
-      barRow('今年月均', yearAvg, false) +
-      '</div>';
+      barRow('今年月均', yearAvg, false);
 
     /* 近 12 月走势：纵轴只放大到 [最低月, 最高月]，月间差距才看得出来。
-       固定 56px 高，底 16px 留给月名，折线画在 y=6..40 之间。 */
-    var TR_H = 56, TR_BASE = 40, TR_TOP = 6;
+       v1.23.0 跟对比条并排放，高度收矮：固定 46px，底 12px 留给月名，折线画在 y=5..34 之间。 */
+    var TR_H = 46, TR_BASE = 34, TR_TOP = 5;
     var vals = comp.map(function (x) { return x.sum; });
     var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
     var span = hi - lo;
@@ -4698,21 +4690,28 @@
       '<path class="cmp-tp-area" d="' + areaD + '"/>' +
       '<path class="cmp-tp-line" d="' + lineD + '"/></svg>';
     var axisHint = hi > 0
-      ? '纵轴放大 ' + shortY(lo) + '–' + shortY(hi) + (lo > 0 ? ' · 非从 0 起' : '') + ' · 点月份跳当天'
+      ? '纵轴 ' + shortY(lo) + '–' + shortY(hi) + (lo > 0 ? ' · 非从 0 起' : '')
       : '近 12 月都没有支出记录';
 
     return '<div class="day-cmp">' +
+      '<div class="cmp-cols">' +
+      '<div class="cmp-left">' +
       '<div class="day-cmp-head">' +
       '<div><h4>同期对比</h4><span class="day-cmp-sub">各月同期 · 至 ' +
       (d0.getMonth() + 1) + '/' + d0.getDate() + '</span></div>' +
       '<b class="day-cmp-key"><i>本月同期</i>' + fmtYuan(cur.sum) + '</b>' +
       '</div>' +
-      '<div class="cmp-vs">' + card + '</div>' +
+      '<div class="cmp-deltas">' +
+      deltaHTML('较上月', vLast, lastTip) +
+      deltaHTML('较月均', vAvg, avgTip) +
+      '</div>' +
+      '<div class="cmp-bars">' + barsHTML + '</div>' +
+      '</div>' +
       '<div class="cmp-trend">' +
-      '<div class="cmp-trend-ttl">近 12 月同期走势<i>' + axisHint + '</i></div>' +
+      '<div class="cmp-trend-ttl" title="点月份可跳到该月同日">近 12 月同期走势<i>' + axisHint + '</i></div>' +
       '<div class="cmp-tp">' + trendSvg + trendCols + '</div>' +
       '</div>' +
-      '</div>';
+      '</div></div>';
   }
 
   /* 天页「今日统计」：单列竖向五张卡，全部内联 SVG / CSS，带 hover 与点击跳日。
@@ -5303,6 +5302,7 @@
       '</div>' +
       '<div class="day-cat-list">' + catRowsHTML + '</div>' +
       dayCompHTML(key) +
+      dayNotesHTML(key) +
       '</div>' +
       '<div class="day-ins-col">' +
       '<div class="ins-title"><h3>今日统计</h3><span>五张小图，看今天处在什么位置</span></div>' +
@@ -5318,6 +5318,7 @@
     }
     fillQuickCats();
     enableSegDrag($('qTypeSeg'));
+    if (noteInline && noteInline.host === 'day') noteFocusInline(false);
     requestAnimationFrame(fitDaySide);
   }
 
@@ -5607,41 +5608,275 @@
   }
 
   /* ================= 随笔 =================
-     v1.22.0：和账单同住的第二本手账。每天可以写若干篇，富文本 + 内嵌图片（压缩成 data URL）。
+     v1.23.0：每日随笔改用 Markdown 纯文本（md）存储，渲染时先转义再解析，不落富 HTML；
+     记录不再弹窗：点正文直接内联输入，点别处自动收起并保存，未输入时显示渲染效果。
      数据放在 state.store.notes，跟着账本整份云同步，不新增任何网络接口。 */
   var NOTE_IMG_MAX = 200000;        /* 单张图压缩后的 dataURL 字符上限（约 150KB 二进制） */
   /* 全部随笔 JSON 的 UTF-8 字节上限：state.json 要留在 GitHub Contents API
      的 1MB 读取上限之内（超过 1MB 会读不回来），也给本机离线副本留余量 */
   var NOTES_TOTAL_MAX = 900 * 1024;
-  var NOTE_HTML_MAX = 500000;       /* 单篇 HTML 字符上限 */
-  var NOTE_DROP = { SCRIPT: 1, STYLE: 1, IFRAME: 1, OBJECT: 1, EMBED: 1, LINK: 1, META: 1, TEMPLATE: 1, SVG: 1, MATH: 1, FORM: 1, INPUT: 1, BUTTON: 1, TEXTAREA: 1, SELECT: 1, VIDEO: 1, AUDIO: 1, SOURCE: 1, CANVAS: 1, NOSCRIPT: 1 };
-  var NOTE_TAGS = { P: 1, DIV: 1, BR: 1, STRONG: 1, B: 1, EM: 1, I: 1, U: 1, S: 1, STRIKE: 1, UL: 1, OL: 1, LI: 1, BLOCKQUOTE: 1, A: 1, IMG: 1, CODE: 1, PRE: 1, H3: 1, H4: 1 };
+  var NOTE_MD_MAX = 500000;         /* 单篇 Markdown 字符上限 */
+  var noteInline = null;            /* 正在内联编辑：{host:'day'|'side', id, date, isNew, draft, original, selStart, selEnd} */
+  var noteBlurTimer = 0;
+  var notePending = 0;              /* 正在压缩/插入的图片数，期间延迟失焦提交 */
 
   function notesAll() {
     return (state.store && Array.isArray(state.store.notes)) ? state.store.notes : [];
   }
-  function notePlain(html) {
+  function noteById(id) {
+    var all = notesAll();
+    for (var i = 0; i < all.length; i++) if (all[i].id === id) return all[i];
+    return null;
+  }
+  function noteSortList(list) {
+    return list.slice().sort(function (a, b) {
+      return (a.created || 0) - (b.created || 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+    });
+  }
+  function notesForDate(dk) {
+    return noteSortList(notesAll().filter(function (n) { return n.date === dk; }));
+  }
+  function notesByDate() {
+    var map = {};
+    notesAll().forEach(function (n) {
+      if (!map[n.date]) map[n.date] = [];
+      map[n.date].push(n);
+    });
+    Object.keys(map).forEach(function (k) { map[k] = noteSortList(map[k]); });
+    return map;
+  }
+
+  /* ---- Markdown：只产出白名单标签；先转义再解析，链接只收 http(s)/mailto，
+          图片只收内嵌 data:image 或 http(s) ---- */
+  function noteSafeHref(href) {
+    var h = String(href || '').trim();
+    if (/^(https?:|mailto:)/i.test(h)) return h;
+    if (/^www\./i.test(h)) return 'https://' + h;
+    return '';
+  }
+  function noteSafeImg(src) {
+    var s = String(src || '').trim();
+    if (/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(s)) return s;
+    if (/^https?:\/\/[^\s"'<>]+$/i.test(s)) return s;
+    return '';
+  }
+  function noteMdInline(src) {
+    var s = String(src || ''), out = '', i = 0, n = s.length;
+    while (i < n) {
+      var c = s.charAt(i);
+      if (c === '\\' && i + 1 < n && /[\\`*_{}\[\]()#+\-.!~>|]/.test(s.charAt(i + 1))) {
+        out += esc(s.charAt(i + 1)); i += 2; continue;
+      }
+      if (c === '`') {
+        var tick = s.indexOf('`', i + 1);
+        if (tick > i) { out += '<code>' + esc(s.slice(i + 1, tick)) + '</code>'; i = tick + 1; continue; }
+      }
+      if (c === '!' && s.charAt(i + 1) === '[') {
+        var im = /^!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/.exec(s.slice(i));
+        if (im) {
+          var isrc = noteSafeImg(im[2]);
+          if (isrc) out += '<img src="' + esc(isrc) + '" alt="' + esc(im[1] || '') + '" loading="lazy">';
+          i += im[0].length; continue;
+        }
+      }
+      if (c === '[') {
+        var lm = /^\[([^\]]+)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/.exec(s.slice(i));
+        if (lm) {
+          var href = noteSafeHref(lm[2]);
+          if (href) {
+            out += '<a href="' + esc(href) + '" target="_blank" rel="noopener noreferrer">' + noteMdInline(lm[1]) + '</a>';
+            i += lm[0].length; continue;
+          }
+        }
+      }
+      if ((c === '*' && s.charAt(i + 1) === '*') || (c === '_' && s.charAt(i + 1) === '_')) {
+        var dl = c + c, jb = s.indexOf(dl, i + 2);
+        if (jb > i + 2) { out += '<strong>' + noteMdInline(s.slice(i + 2, jb)) + '</strong>'; i = jb + 2; continue; }
+      }
+      if (c === '~' && s.charAt(i + 1) === '~') {
+        var js = s.indexOf('~~', i + 2);
+        if (js > i + 2) { out += '<s>' + noteMdInline(s.slice(i + 2, js)) + '</s>'; i = js + 2; continue; }
+      }
+      if (c === '*' || (c === '_' && !/[A-Za-z0-9]/.test(s.charAt(i - 1) || ''))) {
+        var ji = s.indexOf(c, i + 1);
+        if (ji > i + 1 && s.charAt(i + 1) !== ' ' && s.charAt(ji - 1) !== ' ') {
+          out += '<em>' + noteMdInline(s.slice(i + 1, ji)) + '</em>'; i = ji + 1; continue;
+        }
+      }
+      if ((c === 'h' || c === 'H') && (i === 0 || /[\s(（:：]/.test(s.charAt(i - 1))) && /^https?:\/\//i.test(s.slice(i))) {
+        var um = /^https?:\/\/[^\s<>"'）】》]+/i.exec(s.slice(i));
+        if (um) {
+          var url = um[0].replace(/[),.;!?，。；！？]+$/, '');
+          out += '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc(url) + '</a>';
+          i += url.length; continue;
+        }
+      }
+      if (c === '\n') { out += '<br>'; i++; continue; }
+      var plain = /^[^\\`!\[*_~hH\n]+/.exec(s.slice(i));
+      if (plain) { out += esc(plain[0]); i += plain[0].length; continue; }
+      out += esc(c); i++;
+    }
+    return out;
+  }
+  function noteMdToHtml(md) {
+    var src = String(md == null ? '' : md).replace(/\r\n?/g, '\n').replace(/\u00a0/g, ' ');
+    var lines = src.split('\n'), out = [], i = 0, m;
+    function isBlockStart(ln) {
+      return /^\s{0,3}(#{1,4}\s|>\s?|```|[-*+]\s+|\d+[.)]\s+)/.test(ln) ||
+        /^\s{0,3}([-*_])(?:\s*\1){2,}\s*$/.test(ln);
+    }
+    while (i < lines.length) {
+      var line = lines[i];
+      if (!line.trim()) { i++; continue; }
+      if (/^\s{0,3}```/.test(line)) {
+        var buf = []; i++;
+        while (i < lines.length && !/^\s{0,3}```\s*$/.test(lines[i])) { buf.push(lines[i]); i++; }
+        if (i < lines.length) i++;
+        out.push('<pre><code>' + esc(buf.join('\n')) + '</code></pre>');
+        continue;
+      }
+      m = /^\s{0,3}(#{1,4})\s+(.*)$/.exec(line);
+      if (m) {
+        var lvl = m[1].length <= 2 ? 'h3' : 'h4';
+        out.push('<' + lvl + '>' + noteMdInline(m[2].replace(/\s+#+\s*$/, '')) + '</' + lvl + '>');
+        i++; continue;
+      }
+      if (/^\s{0,3}([-*_])(?:\s*\1){2,}\s*$/.test(line)) { out.push('<hr>'); i++; continue; }
+      if (/^\s{0,3}>\s?/.test(line)) {
+        var q = [];
+        while (i < lines.length && /^\s{0,3}>\s?/.test(lines[i])) { q.push(lines[i].replace(/^\s{0,3}>\s?/, '')); i++; }
+        out.push('<blockquote>' + noteMdToHtml(q.join('\n')) + '</blockquote>');
+        continue;
+      }
+      if (/^\s{0,3}[-*+]\s+/.test(line)) {
+        var ul = [];
+        while (i < lines.length && /^\s{0,3}[-*+]\s+/.test(lines[i])) {
+          var ui = lines[i].replace(/^\s{0,3}[-*+]\s+/, ''); i++;
+          while (i < lines.length && /^\s{2,}\S/.test(lines[i]) && !isBlockStart(lines[i])) { ui += '\n' + lines[i].replace(/^\s+/, ''); i++; }
+          ul.push('<li>' + noteMdInline(ui) + '</li>');
+        }
+        out.push('<ul>' + ul.join('') + '</ul>');
+        continue;
+      }
+      if (/^\s{0,3}\d+[.)]\s+/.test(line)) {
+        var ol = [];
+        while (i < lines.length && /^\s{0,3}\d+[.)]\s+/.test(lines[i])) {
+          var oi = lines[i].replace(/^\s{0,3}\d+[.)]\s+/, ''); i++;
+          while (i < lines.length && /^\s{2,}\S/.test(lines[i]) && !isBlockStart(lines[i])) { oi += '\n' + lines[i].replace(/^\s+/, ''); i++; }
+          ol.push('<li>' + noteMdInline(oi) + '</li>');
+        }
+        out.push('<ol>' + ol.join('') + '</ol>');
+        continue;
+      }
+      var para = [line]; i++;
+      while (i < lines.length && lines[i].trim() && !isBlockStart(lines[i])) { para.push(lines[i]); i++; }
+      out.push('<p>' + noteMdInline(para.join('\n')) + '</p>');
+    }
+    return out.join('');
+  }
+  /* 去掉 Markdown 记号后的纯文本：日历格摘要 / 搜索摘要用 */
+  function noteMdText(md) {
+    return String(md || '')
+      .replace(/```[\s\S]*?```/g, function (m) { return ' ' + m.replace(/```/g, ' ') + ' '; })
+      .replace(/!\[([^\]]*)\]\([^)]*\)/g, function (m, alt) { return ' ' + (alt || '图片') + ' '; })
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, ' $1 ')
+      .replace(/^\s{0,3}(#{1,4}|>|[-*+]|\d+[.)])\s+/gm, '')
+      .replace(/[`*_~]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+  /* 检索用文本：保留链接地址，方便搜网址 */
+  function noteMdSearchText(md) {
+    return String(md || '')
+      .replace(/!\[([^\]]*)\]\([^)]*\)/g, function (m, alt) { return ' ' + (alt || '') + ' '; })
+      .replace(/```[\s\S]*?```/g, function (m) { return ' ' + m.replace(/```/g, ' ') + ' '; })
+      .replace(/\[([^\]]+)\]\(([^)]+)\)/g, ' $1 $2 ')
+      .replace(/[#>*_`~]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+  function noteImgInfo(md) {
+    var s = String(md || ''), re = /!\[[^\]]*\]\(([^)\s]+)\)/g, m, first = '', count = 0;
+    while ((m = re.exec(s))) {
+      var src = noteSafeImg(m[1]);
+      if (!src) continue;
+      count++;
+      if (!first) first = src;
+    }
+    return { first: first, count: count };
+  }
+
+  /* 旧版 v1.22.0 存的是富 HTML：读进来时转成 Markdown，之后统一存 md */
+  function noteHtmlToMd(html) {
     var tpl = document.createElement('template');
     tpl.innerHTML = String(html || '');
-    var out = '';
-    function walk(n) {
-      if (n.nodeType === 3) { out += n.nodeValue; return; }
-      if (n.nodeType !== 1) return;
-      var t = n.tagName;
-      if (t === 'BR') { out += '\n'; return; }
-      if (t === 'IMG') { out += ' [图片] '; return; }
-      var block = (t === 'DIV' || t === 'P' || t === 'LI' || t === 'BLOCKQUOTE' || t === 'H3' || t === 'H4' || t === 'PRE');
-      if (block && out && out.charAt(out.length - 1) !== '\n') out += '\n';
-      for (var c = n.firstChild; c; c = c.nextSibling) walk(c);
-      if (block) out += '\n';
+    var lines = [];
+    function inline(n) {
+      if (n.nodeType === 3) return String(n.nodeValue || '').replace(/\u00a0/g, ' ');
+      if (n.nodeType !== 1) return '';
+      var t = n.tagName, inner = '';
+      for (var c = n.firstChild; c; c = c.nextSibling) inner += inline(c);
+      if (t === 'BR') return '\n';
+      if (t === 'IMG') {
+        var s = n.getAttribute('src') || '';
+        return s ? '![' + (n.getAttribute('alt') || '图片') + '](' + s + ')' : '';
+      }
+      if (t === 'STRONG' || t === 'B') return inner.trim() ? '**' + inner + '**' : inner;
+      if (t === 'EM' || t === 'I') return inner.trim() ? '*' + inner + '*' : inner;
+      if (t === 'U') return inner;
+      if (t === 'S' || t === 'STRIKE' || t === 'DEL') return inner.trim() ? '~~' + inner + '~~' : inner;
+      if (t === 'CODE') return inner ? '`' + inner + '`' : '';
+      if (t === 'A') {
+        var h = n.getAttribute('href') || '';
+        return inner ? '[' + inner + '](' + h + ')' : inner;
+      }
+      return inner;
     }
-    for (var c0 = tpl.content.firstChild; c0; c0 = c0.nextSibling) walk(c0);
-    return out.replace(/\u00a0/g, ' ').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
-  }
-  function noteLinks(html) {
-    var out = [], re = /href="([^"]+)"/g, m;
-    while ((m = re.exec(String(html || '')))) out.push(String(m[1]).replace(/&amp;/g, '&'));
-    return out.join(' ');
+    function walkTop(el, prefix) {
+      for (var c = el.firstChild; c; c = c.nextSibling) {
+        if (c.nodeType === 3) {
+          var tv = String(c.nodeValue || '').replace(/\u00a0/g, ' ').trim();
+          if (tv) lines.push((prefix || '') + tv);
+          continue;
+        }
+        if (c.nodeType !== 1) continue;
+        var t = c.tagName;
+        if (t === 'UL' || t === 'OL') {
+          var idx = 0;
+          for (var li = c.firstChild; li; li = li.nextSibling) {
+            if (li.nodeType !== 1 || li.tagName !== 'LI') continue;
+            idx++;
+            var mark = t === 'OL' ? (idx + '. ') : '- ';
+            var lt = inline(li).trim();
+            lt.split('\n').forEach(function (ln, k) { lines.push((prefix || '') + (k ? '  ' : mark) + ln); });
+          }
+        } else if (t === 'BLOCKQUOTE') {
+          var before = lines.length;
+          walkTop(c, (prefix || '') + '> ');
+          if (lines.length === before) lines.push((prefix || '') + '>');
+        } else if (t === 'H3' || t === 'H4') {
+          lines.push((prefix || '') + '### ' + inline(c).replace(/\n/g, ' ').trim());
+        } else if (t === 'PRE') {
+          var code = String(c.textContent || '').replace(/\u00a0/g, ' ');
+          lines.push((prefix || '') + '```');
+          code.split('\n').forEach(function (ln) { lines.push(ln); });
+          lines.push('```');
+        } else if (t === 'DIV' || t === 'P') {
+          var hadBlock = false;
+          for (var k = c.firstChild; k; k = k.nextSibling) {
+            if (k.nodeType === 1 && /^(DIV|P|UL|OL|BLOCKQUOTE|H3|H4|PRE)$/.test(k.tagName)) hadBlock = true;
+          }
+          if (hadBlock) walkTop(c, prefix);
+          else {
+            inline(c).split('\n').forEach(function (ln) { lines.push((prefix || '') + ln); });
+          }
+        } else {
+          inline(c).split('\n').forEach(function (ln) { lines.push((prefix || '') + ln); });
+        }
+      }
+    }
+    walkTop(tpl.content, '');
+    return lines.join('\n').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   }
   function cleanNotes(a) {
     if (!Array.isArray(a)) return [];
@@ -5655,83 +5890,19 @@
       if (!id) id = 'n' + String(i);
       if (seen[id]) continue;
       seen[id] = 1;
-      var html = String(n.html == null ? '' : n.html).slice(0, NOTE_HTML_MAX);
-      var text = String(n.text == null ? '' : n.text).slice(0, 20000);
-      if (!text && n.html != null) { try { text = notePlain(html).slice(0, 20000); } catch (e) { text = ''; } }
+      var md;
+      if (typeof n.md === 'string' && n.md) md = n.md;
+      else if (n.html) md = noteHtmlToMd(n.html);
+      else md = String(n.md || n.text || '');
+      md = md.replace(/\r\n?/g, '\n').replace(/\u00a0/g, ' ');
+      if (md.length > NOTE_MD_MAX) md = md.slice(0, NOTE_MD_MAX);
+      if (!md.trim()) continue;
       out.push({
-        id: id, date: date, html: html, text: text,
+        id: id, date: date, md: md,
         created: Number(n.created) || 0, updated: Number(n.updated) || 0
       });
     }
     return out;
-  }
-  function noteSafeHref(href) {
-    var h = String(href || '').trim();
-    if (/^(https?:|mailto:)/i.test(h)) return h;
-    if (/^www\./i.test(h)) return 'https://' + h;
-    return '';
-  }
-  function noteLinkify(doc, dst, text) {
-    var re = /(https?:\/\/[^\s<>"']+)/g, last = 0, m;
-    while ((m = re.exec(text))) {
-      var url = m[1].replace(/[),.;!?，。；！？）】》]+$/, '');
-      if (url.length < 9) continue;
-      if (m.index > last) dst.appendChild(doc.createTextNode(text.slice(last, m.index)));
-      var a = doc.createElement('a');
-      a.setAttribute('href', url);
-      a.setAttribute('target', '_blank');
-      a.setAttribute('rel', 'noopener noreferrer');
-      a.textContent = url;
-      dst.appendChild(a);
-      last = m.index + url.length;
-      re.lastIndex = last;
-    }
-    if (last < text.length) dst.appendChild(doc.createTextNode(text.slice(last)));
-  }
-  function sanitizeNoteHtml(html) {
-    var tpl = document.createElement('template');
-    tpl.innerHTML = String(html || '');
-    var doc = document.implementation.createHTMLDocument('note');
-    var out = doc.createElement('div');
-    function walk(src, dst, inLink) {
-      for (var c = src.firstChild; c; c = c.nextSibling) {
-        if (c.nodeType === 3) {
-          if (inLink) dst.appendChild(doc.createTextNode(c.nodeValue));
-          else noteLinkify(doc, dst, c.nodeValue);
-          continue;
-        }
-        if (c.nodeType !== 1) continue;
-        var tag = String(c.tagName || '').toUpperCase();
-        if (NOTE_DROP[tag]) continue;
-        if (!NOTE_TAGS[tag]) { walk(c, dst, inLink); continue; }
-        if (tag === 'BR') { dst.appendChild(doc.createElement('br')); continue; }
-        if (tag === 'IMG') {
-          var srcv = String(c.getAttribute('src') || '');
-          if (!/^data:image\/(png|jpe?g|webp|gif);base64,/i.test(srcv)) continue;
-          var im = doc.createElement('img');
-          im.setAttribute('src', srcv);
-          im.setAttribute('alt', String(c.getAttribute('alt') || '').slice(0, 80));
-          dst.appendChild(im);
-          continue;
-        }
-        if (tag === 'A') {
-          var href = noteSafeHref(c.getAttribute('href'));
-          if (!href) { walk(c, dst, inLink); continue; }
-          var a = doc.createElement('a');
-          a.setAttribute('href', href);
-          a.setAttribute('target', '_blank');
-          a.setAttribute('rel', 'noopener noreferrer');
-          walk(c, a, true);
-          dst.appendChild(a);
-          continue;
-        }
-        var el = doc.createElement(tag === 'STRIKE' ? 's' : tag.toLowerCase());
-        walk(c, el, inLink);
-        dst.appendChild(el);
-      }
-    }
-    walk(tpl.content, out, false);
-    return out.innerHTML;
   }
   function noteDateParts(dk) {
     var y = Number(dk.slice(0, 4)), m = Number(dk.slice(5, 7)), d = Number(dk.slice(8, 10));
@@ -5747,17 +5918,13 @@
     try { holi = holiNameOf(dk); } catch (e2) {}
     return p.y + '年' + p.m + '月' + p.d + '日 ' + (holi || (lun ? lun.text : ''));
   }
-  function noteImgInfo(html) {
-    var t = String(html || '');
-    var m = t.match(/<img\b[^>]*src="(data:image\/[^"]+)"/i);
-    var n = (t.match(/<img\b/gi) || []).length;
-    return { first: m ? m[1] : '', count: n };
+  function noteTimeText(n) {
+    var tm = n && n.created ? new Date(n.created) : null;
+    var t = tm && !isNaN(tm.getTime()) ? pad2(tm.getHours()) + ':' + pad2(tm.getMinutes()) : '';
+    return (t || '随笔') + (n && n.updated && n.created && n.updated - n.created > 60000 ? ' · 已编辑' : '');
   }
   function noteSearchTokens(q) {
     return String(q || '').trim().toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8);
-  }
-  function noteSearchBlob(n) {
-    return ((n.text || '') + ' ' + n.date + ' ' + noteDateAlt(n.date) + ' ' + noteLinks(n.html)).toLowerCase();
   }
   function highlightNoteText(text, toks) {
     var str = String(text || '');
@@ -5775,7 +5942,7 @@
   }
   function noteSnippet(text, toks) {
     var str = String(text || '').replace(/\s+/g, ' ').trim();
-    if (!str) return '[图片]';
+    if (!str) return '（只有图片）';
     var low = str.toLowerCase(), idx = -1;
     for (var i = 0; i < toks.length; i++) {
       var p = low.indexOf(toks[i]);
@@ -5787,12 +5954,13 @@
     return (start > 0 ? '…' : '') + str.slice(start, end) + (end < str.length ? '…' : '');
   }
 
+  /* ---- 搜索页（随笔页的结果列表） ---- */
   function renderNotesSearch(toks, q) {
     var box = $('ntResults');
     if (!box) return;
     var hits = [];
     notesAll().forEach(function (n) {
-      var blob = noteSearchBlob(n);
+      var blob = (noteMdSearchText(n.md) + ' ' + n.date + ' ' + noteDateAlt(n.date)).toLowerCase();
       for (var i = 0; i < toks.length; i++) if (blob.indexOf(toks[i]) === -1) return;
       hits.push(n);
     });
@@ -5803,14 +5971,14 @@
     var html = '<div class="nt-res-head"><h3>搜索「' + esc(q) + '」 · ' + hits.length + ' 篇随笔</h3>' +
       '<button type="button" class="nt-clear" id="ntClearSearch">清除搜索</button></div>';
     if (!hits.length) {
-      html += '<div class="nt-empty"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="1.6"/><path d="m16 16 4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span>没有找到包含这些词的随笔，换个关键词试试</span></div>';
+      html += '<div class="nt-empty"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="1.6"/><path d="m16 16 4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span>没有找到包含「' + esc(q) + '」的随笔</span></div>';
     } else {
       html += '<div class="nt-res-list">';
       hits.slice(0, 200).forEach(function (n) {
-        var snip = noteSnippet(n.text, toks);
-        var info = noteImgInfo(n.html);
-        html += '<button type="button" class="nt-res-item" data-nt-jump="' + n.date + '">' +
-          (info.first ? '<img class="nt-res-thumb" src="' + info.first + '" alt="">' : '') +
+        var snip = noteSnippet(noteMdSearchText(n.md), toks);
+        var info = noteImgInfo(n.md);
+        html += '<button type="button" class="nt-res-item" data-nt-jump="' + esc(n.date) + '">' +
+          (info.first ? '<img class="nt-res-thumb" src="' + esc(info.first) + '" alt="">' : '') +
           '<span class="nt-res-main"><span class="nt-res-date">' + esc(noteDateLabel(n.date)) + '</span>' +
           '<span class="nt-res-snip">' + highlightNoteText(snip, toks) + '</span>' +
           (info.count ? '<span class="nt-res-meta">含 ' + info.count + ' 张图片</span>' : '') +
@@ -5821,6 +5989,37 @@
     box.innerHTML = html;
   }
 
+  /* ---- 天页（日历·当日明细）内联随笔：同期对比下方，点击直接写 ---- */
+  function dayNotesHTML(key) {
+    var list = notesForDate(key);
+    var editingNew = !!(noteInline && noteInline.host === 'day' && noteInline.isNew && noteInline.date === key);
+    var html = '<div class="day-notes" id="dayNotes" data-notes-date="' + key + '">' +
+      '<div class="dn-head">' +
+      '<div class="dn-title"><h4>随笔</h4><span>Markdown · 点击正文即可编辑，点别处收起</span></div>' +
+      '<button type="button" class="dn-add" data-note-new="' + key + '">＋ 写随笔</button>' +
+      '</div>';
+    if (!list.length && !editingNew) {
+      html += '<button type="button" class="dn-empty" data-note-new="' + key + '">' +
+        '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 19l1-4.2L16.2 4.6a1.8 1.8 0 0 1 2.6 0l.6.6a1.8 1.8 0 0 1 0 2.6L9.2 18 5 19Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M14.8 6l3.2 3.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>' +
+        '<span>这一天还没写随笔 · 点击这里直接写</span></button>';
+    } else {
+      html += '<div class="dn-list">';
+      if (editingNew) html += noteInlineHTML('day');
+      list.forEach(function (n) {
+        var editing = noteInline && noteInline.host === 'day' && !noteInline.isNew && noteInline.id === n.id;
+        if (editing) { html += noteInlineHTML('day'); return; }
+        html += '<article class="dn-item" data-note-id="' + esc(n.id) + '">' +
+          '<div class="dn-item-head"><span class="dn-time">' + esc(noteTimeText(n)) + '</span>' +
+          '<span class="nt-acts"><button type="button" class="nt-act is-del" data-note-del="' + esc(n.id) + '">删除</button></span></div>' +
+          '<div class="nt-body md-edit" data-note-edit="' + esc(n.id) + '" tabindex="0" role="button" title="点击编辑">' + noteMdToHtml(n.md) + '</div></article>';
+      });
+      html += '</div>';
+    }
+    html += '</div>';
+    return html;
+  }
+
+  /* ---- 随笔页：右侧当日列表（正文点击即内联编辑） ---- */
   function renderNoteSide(byDate, today) {
     var side = $('ntSide');
     if (!side) return;
@@ -5830,42 +6029,39 @@
     var lun = null, holi = '';
     try { lun = lunarOf(p.date); } catch (e) {}
     try { holi = holiNameOf(dk); } catch (e2) {}
+    var editingNew = !!(noteInline && noteInline.host === 'side' && noteInline.isNew && noteInline.date === dk);
     var sub = [p.y + '年', WEEK_CN[p.date.getDay()], holi || (lun ? lun.text : '')].filter(Boolean).join(' · ');
-    var html = '<div class="nt-side-head"><div><h3>' + p.m + '月' + p.d + '日</h3><p>' + esc(sub) + ' · ' + (list.length ? list.length + ' 篇随笔' : '还没有随笔') + '</p></div>' +
-      '<button type="button" class="btn btn-ghost nt-side-add" data-note-add="' + dk + '">＋ 写一篇</button></div>';
-    if (!list.length) {
+    var html = '<div class="nt-side-head"><div><h3>' + p.m + '月' + p.d + '日</h3><p>' + esc(sub) +
+      ' · ' + (list.length ? list.length + ' 篇随笔 · 点击正文编辑' : '还没有随笔') + '</p></div>' +
+      '<button type="button" class="btn btn-ghost nt-side-add" data-note-new="' + dk + '">＋ 写一篇</button></div>';
+    if (!list.length && !editingNew) {
       html += '<div class="nt-empty">' +
         '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 19l1-4.2L16.2 4.6a1.8 1.8 0 0 1 2.6 0l.6.6a1.8 1.8 0 0 1 0 2.6L9.2 18 5 19Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M14.8 6l3.2 3.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>' +
-        '<span>这一天还没写点什么</span>' +
-        '<button type="button" class="btn btn-primary nt-empty-add" data-note-add="' + dk + '">写第一篇</button></div>';
+        '<span>这一天还没写点什么 · 支持 Markdown</span>' +
+        '<button type="button" class="btn btn-primary nt-empty-add" data-note-new="' + dk + '">写第一篇</button></div>';
     } else {
-      html += '<div class="nt-list">';
+      html += '<div class="nt-list' + (noteInline && noteInline.host === 'side' ? ' is-editing' : '') + '">';
+      if (editingNew) html += noteInlineHTML('side');
       list.forEach(function (n) {
-        var tm = n.created ? new Date(n.created) : null;
-        var timeTxt = tm && !isNaN(tm.getTime()) ? pad2(tm.getHours()) + ':' + pad2(tm.getMinutes()) : '';
+        var editing = noteInline && noteInline.host === 'side' && !noteInline.isNew && noteInline.id === n.id;
+        if (editing) { html += noteInlineHTML('side'); return; }
         html += '<article class="nt-card" data-note-id="' + esc(n.id) + '">' +
-          '<div class="nt-card-head"><span class="nt-time">' + (timeTxt || '随笔') + (n.updated && n.created && n.updated - n.created > 60000 ? ' · 已编辑' : '') + '</span>' +
-          '<span class="nt-acts"><button type="button" class="nt-act" data-note-edit="' + esc(n.id) + '">编辑</button>' +
-          '<button type="button" class="nt-act is-del" data-note-del="' + esc(n.id) + '">删除</button></span></div>' +
-          '<div class="nt-body">' + sanitizeNoteHtml(n.html) + '</div></article>';
+          '<div class="nt-card-head"><span class="nt-time">' + esc(noteTimeText(n)) + '</span>' +
+          '<span class="nt-acts"><button type="button" class="nt-act is-del" data-note-del="' + esc(n.id) + '">删除</button></span></div>' +
+          '<div class="nt-body md-edit" data-note-edit="' + esc(n.id) + '" tabindex="0" role="button" title="点击编辑">' + noteMdToHtml(n.md) + '</div></article>';
       });
       html += '</div>';
     }
     side.innerHTML = html;
+    if (noteInline && noteInline.host === 'side') noteFocusInline(false);
   }
 
+  /* ---- 随笔页：月历 ---- */
   function renderNotes() {
     var grid = $('ntGrid'), layout = $('ntLayout'), resBox = $('ntResults');
     if (!grid) return;
     var cal = state.notesCal || (state.notesCal = { year: new Date().getFullYear(), month: new Date().getMonth() + 1 });
-    var all = notesAll(), byDate = {};
-    all.forEach(function (n) {
-      if (!byDate[n.date]) byDate[n.date] = [];
-      byDate[n.date].push(n);
-    });
-    Object.keys(byDate).forEach(function (k) {
-      byDate[k].sort(function (a, b) { return (a.created || 0) - (b.created || 0) || (a.id < b.id ? -1 : 1); });
-    });
+    var all = notesAll(), byDate = notesByDate();
     if ($('ntTitle')) $('ntTitle').textContent = cal.year + '年 ' + cal.month + '月';
     var ym = cal.year + '-' + pad2(cal.month), today = todayStr();
     if (!state.notesDay || !/^\d{4}-\d{2}-\d{2}$/.test(state.notesDay)) state.notesDay = today;
@@ -5907,18 +6103,17 @@
       var sub = makeup ? '班' : (holi || (lun ? lun.text : ''));
       var prev = '', pics = '';
       if (has) {
-        var t0 = String(list[0].text || '').replace(/\s+/g, ' ').trim();
-        var firstInfo = noteImgInfo(list[0].html);
-        if (!t0) t0 = firstInfo.count ? '[图片]' : '';
-        if (t0.length > 46) t0 = t0.slice(0, 46) + '…';
-        var totalImgs = 0, firstImg = firstInfo.first;
+        var t0 = noteMdText(list[0].md);
+        var totalImgs = 0, firstImg = '';
         list.forEach(function (n) {
-          var inf = noteImgInfo(n.html);
+          var inf = noteImgInfo(n.md);
           totalImgs += inf.count;
           if (!firstImg && inf.first) firstImg = inf.first;
         });
+        if (!t0) t0 = totalImgs ? '[图片]' : '';
+        if (t0.length > 46) t0 = t0.slice(0, 46) + '…';
         prev = '<span class="nt-prev">' + esc(t0) + '</span>';
-        pics = '<span class="nt-pics">' + (firstImg ? '<img src="' + firstImg + '" alt="">' : '') +
+        pics = '<span class="nt-pics">' + (firstImg ? '<img src="' + esc(firstImg) + '" alt="">' : '') +
           (totalImgs ? '<span>' + totalImgs + ' 张图</span>' : '') + '</span>';
       }
       html += '<button type="button" class="' + cls + '" data-nt-date="' + dk + '" aria-label="' + esc(noteDateLabel(dk) + (has ? '，' + list.length + ' 篇随笔' : '，暂无随笔')) + '">' +
@@ -5930,6 +6125,7 @@
     renderNoteSide(byDate, today);
   }
   function notesShiftMonth(dir) {
+    if (noteInline) noteCommitInline({ quiet: true });
     var cal = state.notesCal || (state.notesCal = { year: new Date().getFullYear(), month: new Date().getMonth() + 1 });
     var d = new Date(cal.year, cal.month - 1 + dir, 1);
     cal.year = d.getFullYear(); cal.month = d.getMonth() + 1;
@@ -5938,84 +6134,191 @@
     renderNotes();
   }
   function notesGoToday() {
+    if (noteInline) noteCommitInline({ quiet: true });
     var d = new Date();
     state.notesCal = { year: d.getFullYear(), month: d.getMonth() + 1 };
     state.notesDay = todayStr();
     renderNotes();
   }
 
-  /* ---- 随笔编辑器 ---- */
-  var noteSavedRange = null;
-  function noteSaveSel() {
+  /* ---- 内联 Markdown 编辑器（不弹窗；点别处自动收起并保存） ---- */
+  function noteInlineHTML(host) {
+    var cur = noteInline;
+    if (!cur) return '';
+    var headLbl = cur.isNew ? ('新随笔 · ' + noteDateLabel(cur.date)) : (noteDateLabel(cur.date) + ' · 编辑中');
+    return '<div class="note-inline" data-note-inline="1" data-inline-host="' + esc(host || cur.host) + '">' +
+      '<div class="ni-head"><b>' + esc(headLbl) + '</b><span>Markdown · 点别处自动保存</span></div>' +
+      '<div class="ni-tools" role="toolbar" aria-label="Markdown 格式">' +
+      '<button type="button" data-ni="bold" title="加粗 **文字**">B</button>' +
+      '<button type="button" data-ni="italic" title="斜体 *文字*"><i>I</i></button>' +
+      '<span class="ni-vr" aria-hidden="true"></span>' +
+      '<button type="button" data-ni="heading" title="标题">H</button>' +
+      '<button type="button" data-ni="list" title="无序列表">• 列表</button>' +
+      '<button type="button" data-ni="quote" title="引用">&gt; 引用</button>' +
+      '<span class="ni-vr" aria-hidden="true"></span>' +
+      '<button type="button" data-ni="link" title="插入链接">链接</button>' +
+      '<button type="button" data-ni="image" title="插入图片">图片</button>' +
+      '</div>' +
+      '<textarea class="ni-ta" data-ni-ta rows="4" spellcheck="false" aria-label="随笔内容（Markdown）" placeholder="随手记点什么…支持 Markdown：**加粗**、*斜体*、- 列表、&gt; 引用、[链接](https://…)；可直接粘贴或拖入图片">' + esc(cur.draft || '') + '</textarea>' +
+      '<div class="ni-foot"><span>Esc 取消 · Ctrl/⌘+Enter 完成</span><span class="ni-status" data-ni-status></span></div>' +
+      '</div>';
+  }
+  function noteAutoGrow(ta) {
+    if (!ta) return;
+    ta.style.height = 'auto';
+    var v = ta.scrollHeight || 0;
+    var max = (ta.closest && ta.closest('.nt-side')) ? 320 : 420;
+    ta.style.height = Math.max(92, Math.min(v + 2, max)) + 'px';
+  }
+  function noteFocusInline(force) {
+    var ta = document.querySelector('textarea[data-ni-ta]');
+    if (!ta || !noteInline) return;
+    var ae = document.activeElement;
+    if (!force && ae && ae !== document.body && ae !== ta) return;
     try {
-      var sel = window.getSelection();
-      if (!sel || !sel.rangeCount) return;
-      var r = sel.getRangeAt(0), ed = $('noteEditor');
-      if (ed && ed.contains(r.commonAncestorContainer)) noteSavedRange = r.cloneRange();
-    } catch (e) {}
+      ta.focus();
+      var s = noteInline.selStart, e = noteInline.selEnd;
+      if (s == null || s > ta.value.length) s = ta.value.length;
+      if (e == null || e > ta.value.length) e = ta.value.length;
+      ta.setSelectionRange(s, e);
+    } catch (err) {}
+    noteAutoGrow(ta);
   }
-  function noteRestoreSel() {
-    var ed = $('noteEditor');
-    if (!ed) return;
-    ed.focus();
-    try {
-      var sel = window.getSelection();
-      if (!sel) return;
-      if (noteSavedRange && ed.contains(noteSavedRange.commonAncestorContainer)) {
-        sel.removeAllRanges(); sel.addRange(noteSavedRange);
-      } else {
-        var r = document.createRange();
-        r.selectNodeContents(ed); r.collapse(false);
-        sel.removeAllRanges(); sel.addRange(r);
-      }
-    } catch (e2) {}
-  }
-  function noteEditorEmpty() {
-    var ed = $('noteEditor');
-    if (!ed) return true;
-    return !String(ed.textContent || '').replace(/\u00a0/g, ' ').trim() && !ed.querySelector('img');
-  }
-  function paintNoteEditor() {
-    var ed = $('noteEditor');
-    if (!ed) return;
-    ed.classList.toggle('is-empty', noteEditorEmpty());
-    var info = noteImgInfo(ed.innerHTML);
-    if ($('notePics')) {
-      $('notePics').textContent = info.count ? ('已插入 ' + info.count + ' 张图片 · 可继续粘贴或拖入') : '支持粘贴图片、拖入图片或输入链接';
+  function noteAfterEdit(ta) {
+    if (!ta) return;
+    if (noteInline) {
+      noteInline.draft = ta.value;
+      noteInline.selStart = ta.selectionStart;
+      noteInline.selEnd = ta.selectionEnd;
     }
+    noteAutoGrow(ta);
   }
-  function openNoteEditor(id, date) {
+  function noteSetStatus(txt) {
+    var el = document.querySelector('[data-ni-status]');
+    if (el) el.textContent = txt || '';
+  }
+  function notePaintHost() {
+    if (state.view === 'notes') { renderNotes(); return; }
+    if (state.view === 'calendar' && state.scale === 'day') { renderBoard(); }
+  }
+  function noteStartNew(date, host) {
     if (LOCKED) { showLockGate(true); return; }
-    var ed = $('noteEditor'), back = $('noteBackdrop');
-    if (!ed || !back) return;
-    var note = id ? notesAll().filter(function (n) { return n.id === id; })[0] : null;
-    state.noteEditingId = note ? note.id : null;
-    if ($('noteModalTitle')) $('noteModalTitle').textContent = note ? '编辑随笔' : '写随笔';
-    if ($('noteModalDesc')) $('noteModalDesc').textContent = note ? '改完点保存，会同步到所有设备。' : '随手记点什么，可以贴图、插链接。';
-    var dk = note ? note.date : (date || state.notesDay || todayStr());
-    if ($('noteDate')) $('noteDate').value = dk;
-    if ($('noteDelete')) $('noteDelete').hidden = !note;
-    if ($('noteError')) { $('noteError').hidden = true; $('noteError').textContent = ''; }
-    ed.innerHTML = note ? sanitizeNoteHtml(note.html) : '';
-    noteSavedRange = null;
-    paintNoteEditor();
-    back.hidden = false;
-    setTimeout(function () {
-      ed.focus();
-      try {
-        var sel = window.getSelection(), r = document.createRange();
-        r.selectNodeContents(ed); r.collapse(false);
-        sel.removeAllRanges(); sel.addRange(r);
-      } catch (e) {}
-    }, 80);
+    var h = host || (state.view === 'notes' ? 'side' : 'day');
+    var dk = date;
+    if (!dk || !/^\d{4}-\d{2}-\d{2}$/.test(dk)) {
+      dk = state.view === 'notes' ? (state.notesDay || todayStr()) : dateKey(anchorDate());
+    }
+    noteCommitInline({ quiet: true });
+    if (state.view === 'notes') {
+      state.notesDay = dk;
+      state.notesCal = { year: Number(dk.slice(0, 4)), month: Number(dk.slice(5, 7)) };
+      if (String(state.notesQuery || '').trim()) {
+        state.notesQuery = '';
+        if ($('ntSearch')) $('ntSearch').value = '';
+      }
+    }
+    noteInline = { host: h, id: '', date: dk, isNew: true, draft: '', original: '', selStart: 0, selEnd: 0 };
+    notePaintHost();
+    noteFocusInline(true);
   }
-  function closeNoteEditor() {
-    var back = $('noteBackdrop'), ed = $('noteEditor');
-    if (back) back.hidden = true;
-    if (ed) ed.innerHTML = '';
-    state.noteEditingId = null;
-    noteSavedRange = null;
-    var lb = $('noteLightbox'); if (lb) lb.hidden = true;
+  function noteStartEdit(id) {
+    if (LOCKED) { showLockGate(true); return; }
+    var n = noteById(id);
+    if (!n) return;
+    var h = state.view === 'notes' ? 'side' : 'day';
+    noteCommitInline({ quiet: true });
+    n = noteById(id) || n;
+    var md = n.md || '';
+    noteInline = { host: h, id: n.id, date: n.date, isNew: false, draft: md, original: md, selStart: md.length, selEnd: md.length };
+    notePaintHost();
+    noteFocusInline(true);
+  }
+  function noteCancelInline() {
+    if (noteBlurTimer) { clearTimeout(noteBlurTimer); noteBlurTimer = 0; }
+    if (!noteInline) return;
+    noteInline = null;
+    notePaintHost();
+  }
+  function noteScheduleCommit() {
+    if (noteBlurTimer) clearTimeout(noteBlurTimer);
+    noteBlurTimer = setTimeout(function () {
+      noteBlurTimer = 0;
+      var ae = document.activeElement;
+      if (ae && ae.matches && ae.matches('textarea[data-ni-ta]')) return;
+      if (notePending > 0) { noteScheduleCommit(); return; }
+      noteCommitInline();
+    }, 140);
+  }
+  function noteCommitInline(opts) {
+    opts = opts || {};
+    var quiet = !!opts.quiet;
+    if (noteBlurTimer) { clearTimeout(noteBlurTimer); noteBlurTimer = 0; }
+    if (!noteInline) return true;
+    var cur = noteInline;
+    var draft = String(cur.draft || '').replace(/\r\n?/g, '\n');
+    if (!draft.trim()) {
+      noteInline = null;
+      if (!quiet) {
+        notePaintHost();
+        if (!cur.isNew) toast('内容为空，未保存修改', 'info', { low: true, ms: 1800 });
+      }
+      return true;
+    }
+    if (!cur.isNew && draft === cur.original) {
+      noteInline = null;
+      if (!quiet) notePaintHost();
+      return true;
+    }
+    if (draft.length > NOTE_MD_MAX) {
+      toast('这一篇太长了，拆成几篇再写', 'warn');
+      notePaintHost();
+      noteFocusInline(true);
+      return false;
+    }
+    var now = Date.now();
+    var old = cur.isNew ? null : noteById(cur.id);
+    var item = {
+      id: cur.isNew ? ('n' + now.toString(36) + Math.random().toString(36).slice(2, 7)) : cur.id,
+      date: cur.date,
+      md: draft,
+      created: cur.isNew ? now : ((old && old.created) || now),
+      updated: now
+    };
+    var next = notesAll().filter(function (n) { return n.id !== item.id; });
+    next.push(item);
+    next.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.created || 0) - (b.created || 0); });
+    if (noteBytes(JSON.stringify(next)) > NOTES_TOTAL_MAX) {
+      toast('随笔空间已满（图片最占地方），删掉一些旧图或旧随笔再写', 'warn', { ms: 4200 });
+      notePaintHost();
+      noteFocusInline(true);
+      return false;
+    }
+    state.store.notes = next;
+    saveStore();
+    noteInline = null;
+    state.notesCal = { year: Number(item.date.slice(0, 4)), month: Number(item.date.slice(5, 7)) };
+    state.notesDay = item.date;
+    if (!quiet) {
+      renderAll();
+      toast(cur.isNew ? '随笔已保存' : '随笔已更新', 'success', { low: true, ms: 1500 });
+    }
+    return true;
+  }
+  function noteBytes(str) {
+    str = String(str || '');
+    try { if (typeof TextEncoder !== 'undefined') return new TextEncoder().encode(str).length; } catch (e) {}
+    return str.length;
+  }
+  function noteDraftBytes(draft) {
+    var cur = noteInline || {};
+    var id = cur.id || 'n0000000000';
+    var date = cur.date || '2027-01-01';
+    var total = noteBytes(JSON.stringify({ id: id, date: date, md: draft, created: 0, updated: 0 })) + 2;
+    notesAll().forEach(function (n) {
+      if (cur.id && n.id === cur.id) return;
+      total += noteBytes(JSON.stringify(n)) + 2;
+    });
+    return total;
   }
   function compressNoteImage(file) {
     return new Promise(function (resolve, reject) {
@@ -6063,128 +6366,123 @@
       try { reader.readAsDataURL(file); } catch (e3) { reject(new Error('图片无法读取')); }
     });
   }
-  function noteInsertHtml(html) {
-    var ed = $('noteEditor');
-    if (!ed) return;
-    noteRestoreSel();
-    var ok = false;
-    try { ok = document.execCommand('insertHTML', false, html); } catch (e) { ok = false; }
-    if (!ok) {
-      var sel = window.getSelection();
-      if (sel && sel.rangeCount) {
-        var range = sel.getRangeAt(0);
-        range.deleteContents();
-        var tmp = document.createElement('div'); tmp.innerHTML = html;
-        var frag = document.createDocumentFragment(), lastNode = null;
-        while (tmp.firstChild) { lastNode = tmp.firstChild; frag.appendChild(lastNode); }
-        range.insertNode(frag);
-        if (lastNode) { range.setStartAfter(lastNode); range.collapse(true); sel.removeAllRanges(); sel.addRange(range); }
-      } else {
-        ed.insertAdjacentHTML('beforeend', html);
-      }
-    }
-    noteSaveSel();
-    paintNoteEditor();
+  function noteInsertText(text) {
+    var ta = document.querySelector('textarea[data-ni-ta]');
+    if (!ta) return;
+    var s = ta.selectionStart, e = ta.selectionEnd;
+    if (s == null) s = ta.value.length;
+    if (e == null) e = s;
+    ta.value = ta.value.slice(0, s) + text + ta.value.slice(e);
+    var pos = s + text.length;
+    try {
+      if (document.activeElement === ta || document.activeElement === document.body) ta.focus();
+      ta.setSelectionRange(pos, pos);
+    } catch (er) {}
+    noteAfterEdit(ta);
   }
-  function noteBytes(str) {
-    str = String(str || '');
-    try { if (typeof TextEncoder !== 'undefined') return new TextEncoder().encode(str).length; } catch (e) {}
-    return str.length;
-  }
-  function noteDraftSize(extra) {
-    var ed = $('noteEditor');
-    var total = ed ? noteBytes(ed.innerHTML) : 0;
-    notesAll().forEach(function (n) {
-      if (state.noteEditingId && n.id === state.noteEditingId) return;
-      total += noteBytes(n.html) + noteBytes(n.text) + 120;
+  function pickNoteImages() {
+    var inp = document.createElement('input');
+    inp.type = 'file';
+    inp.accept = 'image/*';
+    inp.multiple = true;
+    inp.style.display = 'none';
+    document.body.appendChild(inp);
+    inp.addEventListener('change', function () {
+      var files = Array.prototype.slice.call(inp.files || []);
+      try { inp.parentNode.removeChild(inp); } catch (e) {}
+      if (files.length) noteInsertImages(files);
     });
-    return total + (extra || 0);
+    inp.click();
   }
-  function insertNoteImages(files) {
+  function noteInsertImages(files) {
     var arr = [];
     for (var i = 0; i < files.length; i++) if (files[i] && /^image\//i.test(files[i].type || '')) arr.push(files[i]);
     if (!arr.length) { toast('没有可插入的图片', 'warn'); return Promise.resolve(); }
-    if ($('notePics')) $('notePics').textContent = '正在处理 ' + arr.length + ' 张图片…';
-    noteSaveSel();
+    notePending++;
+    noteSetStatus('正在处理 ' + arr.length + ' 张图片…');
     var done = 0, errs = [];
-    return arr.reduce(function (chain, f) {
-      return chain.then(function () {
+    var chain = Promise.resolve();
+    arr.forEach(function (f) {
+      chain = chain.then(function () {
         return compressNoteImage(f).then(function (dataUrl) {
-          if (noteDraftSize(dataUrl.length + 80) > NOTES_TOTAL_MAX) throw new Error('随笔空间不够了，删掉一些旧图片再试');
-          var name = String(f.name || '图片').replace(/\.[^.]+$/, '').slice(0, 40);
-          noteInsertHtml('<img src="' + dataUrl + '" alt="' + esc(name) + '"><br>');
+          if (!noteInline) throw new Error('编辑已结束，图片没有插入');
+          var alt = String(f.name || '图片').replace(/\.[^.]+$/, '').replace(/[\[\]\(\)\n\r]/g, ' ').trim().slice(0, 40) || '图片';
+          var md = '![' + alt + '](' + dataUrl + ')\n';
+          if (noteDraftBytes((noteInline.draft || '') + md) > NOTES_TOTAL_MAX) throw new Error('随笔空间不够了，删掉一些旧图片再试');
+          noteInsertText(md);
           done++;
-        }).catch(function (e) { errs.push((f.name ? f.name + '：' : '') + ((e && e.message) || '插入失败')); });
+        }).catch(function (e) { errs.push(((f && f.name) ? f.name + '：' : '') + ((e && e.message) || '插入失败')); });
       });
-    }, Promise.resolve()).then(function () {
-      paintNoteEditor();
+    });
+    return chain.then(function () {
+      notePending = Math.max(0, notePending - 1);
+      noteSetStatus(done ? ('已插入 ' + done + ' 张图片') : '');
       if (done) toast('已插入 ' + done + ' 张图片', 'success', { low: true });
       if (errs.length) toast(errs[0] + (errs.length > 1 ? '（另有 ' + (errs.length - 1) + ' 张失败）' : ''), 'warn', { ms: 5000 });
+      if (notePending === 0 && noteInline && document.activeElement !== document.querySelector('textarea[data-ni-ta]')) {
+        noteScheduleCommit();
+      }
     });
   }
-  function noteInsertLink() {
-    noteSaveSel();
-    var sel = window.getSelection(), hasText = false;
-    if (sel && sel.rangeCount) {
-      var r = sel.getRangeAt(0);
-      hasText = !r.collapsed && String(r.toString() || '').trim().length > 0;
-    }
-    var raw = window.prompt('链接地址（http / https）', 'https://');
-    if (raw === null) return;
-    raw = String(raw || '').trim();
-    if (!raw) return;
-    if (!/^(https?:|mailto:)/i.test(raw)) raw = 'https://' + raw;
-    if (!noteSafeHref(raw)) { toast('链接格式不对', 'warn'); return; }
-    if (hasText) {
-      noteRestoreSel();
-      try { document.execCommand('createLink', false, raw); } catch (e) {}
-      noteSaveSel();
-    } else {
-      noteInsertHtml('<a href="' + esc(raw) + '">' + esc(raw) + '</a>&nbsp;');
-    }
+  function noteReplaceSel(ta, before, after, placeholder) {
+    var s = ta.selectionStart, e = ta.selectionEnd;
+    var sel = ta.value.slice(s, e) || placeholder || '';
+    var text = before + sel + after;
+    ta.value = ta.value.slice(0, s) + text + ta.value.slice(e);
+    var ns = s + before.length, ne = ns + sel.length;
+    try { if (document.activeElement === ta) ta.focus(); ta.setSelectionRange(ns, ne); } catch (er) {}
+    noteAfterEdit(ta);
   }
-  function saveNoteEditor() {
-    var ed = $('noteEditor');
-    if (!ed) return;
-    var errEl = $('noteError');
-    function fail(msg) { if (errEl) { errEl.textContent = msg; errEl.hidden = false; } }
-    var date = $('noteDate') ? String($('noteDate').value || '') : '';
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { fail('请选择日期。'); return; }
-    var html = sanitizeNoteHtml(ed.innerHTML);
-    if (html.length > NOTE_HTML_MAX) { fail('这一篇内容太长了，拆成几篇或删掉一些图片。'); return; }
-    var text = notePlain(html).slice(0, 20000);
-    var hasImg = /<img\b/i.test(html);
-    if (!text && !hasImg) { fail('写点什么再保存。'); return; }
-    var id = state.noteEditingId;
-    var old = id ? notesAll().filter(function (n) { return n.id === id; })[0] : null;
-    var now = Date.now();
-    var item = {
-      id: old ? old.id : ('n' + now.toString(36) + Math.random().toString(36).slice(2, 7)),
-      date: date, html: html, text: text,
-      created: old && old.created ? old.created : now,
-      updated: now
-    };
-    var next = notesAll().filter(function (n) { return n.id !== item.id; });
-    next.push(item);
-    next.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.created || 0) - (b.created || 0); });
-    if (noteBytes(JSON.stringify(next)) > NOTES_TOTAL_MAX) { fail('随笔存储空间已满（图片占得最多），删掉一些旧图片或随笔再保存。'); return; }
-    state.store.notes = next;
-    saveStore();
-    state.notesCal = { year: Number(date.slice(0, 4)), month: Number(date.slice(5, 7)) };
-    state.notesDay = date;
-    closeNoteEditor();
-    renderAll();
-    toast(old ? '随笔已更新' : '随笔已保存', 'success', { low: true, ms: 2200 });
+  function notePrefixLines(ta, re, make) {
+    var v = ta.value, s = ta.selectionStart, e = ta.selectionEnd;
+    var ls = v.lastIndexOf('\n', s - 1) + 1;
+    var le = v.indexOf('\n', e);
+    if (le < 0) le = v.length;
+    var lines = v.slice(ls, le).split('\n');
+    var all = lines.every(function (ln) { return re.test(ln); });
+    lines = lines.map(function (ln) {
+      if (all) return ln.replace(re, '');
+      return re.test(ln) ? ln : make(ln);
+    });
+    var rep = lines.join('\n');
+    ta.value = v.slice(0, ls) + rep + v.slice(le);
+    try { if (document.activeElement === ta) ta.focus(); ta.setSelectionRange(ls, ls + rep.length); } catch (er) {}
+    noteAfterEdit(ta);
+  }
+  function noteToolAction(cmd) {
+    var ta = document.querySelector('textarea[data-ni-ta]');
+    if (!ta || !noteInline) return;
+    if (cmd === 'bold') { noteReplaceSel(ta, '**', '**', '加粗文字'); return; }
+    if (cmd === 'italic') { noteReplaceSel(ta, '*', '*', '斜体文字'); return; }
+    if (cmd === 'heading') { notePrefixLines(ta, /^#{1,4}\s+/, function (ln) { return '### ' + ln; }); return; }
+    if (cmd === 'list') { notePrefixLines(ta, /^[-*+]\s+/, function (ln) { return '- ' + ln; }); return; }
+    if (cmd === 'quote') { notePrefixLines(ta, /^>\s?/, function (ln) { return '> ' + ln; }); return; }
+    if (cmd === 'link') {
+      var s = ta.selectionStart, e = ta.selectionEnd, sel = ta.value.slice(s, e), hasSel = !!sel.trim();
+      var raw = window.prompt('链接地址（http / https）', 'https://');
+      if (raw === null) return;
+      raw = String(raw).trim();
+      if (!raw) return;
+      if (!/^(https?:|mailto:)/i.test(raw)) raw = 'https://' + raw;
+      if (!noteSafeHref(raw)) { toast('链接格式不对', 'warn'); return; }
+      var label = hasSel ? sel : '链接文字';
+      var wrap = '[' + label + '](' + raw + ')';
+      ta.value = ta.value.slice(0, s) + wrap + ta.value.slice(e);
+      try { if (document.activeElement === ta) ta.focus(); ta.setSelectionRange(s + 1, s + 1 + label.length); } catch (er) {}
+      noteAfterEdit(ta);
+      return;
+    }
+    if (cmd === 'image') { pickNoteImages(); return; }
   }
   function deleteNoteById(id) {
+    if (noteInline && noteInline.id === id) noteInline = null;
     state.store.notes = notesAll().filter(function (n) { return n.id !== id; });
     saveStore();
-    if (state.noteEditingId === id) closeNoteEditor();
     renderAll();
     toast('已删除这篇随笔', 'info', { low: true });
   }
   function askDeleteNote(id) {
-    var n = notesAll().filter(function (x) { return x.id === id; })[0];
+    var n = noteById(id);
     if (!n) return;
     openConfirmCustom('删除这篇随笔？', noteDateLabel(n.date) + '的这篇随笔会被删除，其它设备也会同步删除，删掉就找不回来了。', '确认删除', function () {
       deleteNoteById(id);
@@ -6201,163 +6499,169 @@
     if (lb) lb.hidden = true;
     if (im) im.removeAttribute('src');
   }
-  function bindNotes() {
-    var view = $('view-notes');
-    if (!view) return;
-    view.addEventListener('click', function (e) {
-      var t = e.target;
-      if (!t || !t.closest) return;
-      var cell = t.closest('.nt-cell[data-nt-date]');
-      if (cell) { state.notesDay = cell.getAttribute('data-nt-date'); renderNotes(); return; }
-      var add = t.closest('[data-note-add]');
-      if (add) { openNoteEditor(null, add.getAttribute('data-note-add')); return; }
-      var edit = t.closest('[data-note-edit]');
-      if (edit) { openNoteEditor(edit.getAttribute('data-note-edit')); return; }
-      var del = t.closest('[data-note-del]');
-      if (del) { askDeleteNote(del.getAttribute('data-note-del')); return; }
-      var jump = t.closest('[data-nt-jump]');
-      if (jump) {
-        var dk = jump.getAttribute('data-nt-jump');
-        state.notesQuery = '';
-        if ($('ntSearch')) $('ntSearch').value = '';
-        state.notesCal = { year: Number(dk.slice(0, 4)), month: Number(dk.slice(5, 7)) };
-        state.notesDay = dk;
-        renderNotes();
-        var card = view.querySelector('.nt-card[data-note-id]');
-        if (card && card.scrollIntoView) { try { card.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (er) {} }
+  function bindNoteGlobal() {
+    if (bindNoteGlobal._done) return;
+    bindNoteGlobal._done = true;
+    document.addEventListener('keydown', function (e) {
+      var ta = e.target;
+      if (ta && ta.matches && ta.matches('textarea[data-ni-ta]')) {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); noteCancelInline(); return; }
+        if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.stopPropagation(); noteCommitInline(); return; }
         return;
       }
-      if (t.closest('#ntClearSearch')) {
-        state.notesQuery = '';
-        if ($('ntSearch')) $('ntSearch').value = '';
-        renderNotes();
-        if ($('ntSearch')) $('ntSearch').focus();
-        return;
-      }
-      if (t.closest('.nt-body a')) return;
-      var im = t.closest('.nt-body img');
-      if (im) { openNoteLightbox(im.getAttribute('src')); return; }
+      var ed = e.target && e.target.closest ? e.target.closest('[data-note-edit]') : null;
+      if (ed && e.key === 'Enter' && !e.target.closest('a')) { e.preventDefault(); noteStartEdit(ed.getAttribute('data-note-edit')); }
+    }, true);
+    document.addEventListener('input', function (e) {
+      var ta = e.target;
+      if (!ta || !ta.matches || !ta.matches('textarea[data-ni-ta]')) return;
+      noteAfterEdit(ta);
     });
+    document.addEventListener('focusout', function (e) {
+      var ta = e.target;
+      if (!ta || !ta.matches || !ta.matches('textarea[data-ni-ta]')) return;
+      if (noteInline) { noteInline.draft = ta.value; noteInline.selStart = ta.selectionStart; noteInline.selEnd = ta.selectionEnd; }
+      noteScheduleCommit();
+    });
+    ['keyup', 'mouseup', 'select', 'click', 'input'].forEach(function (ev) {
+      document.addEventListener(ev, function (e) {
+        var ta = e.target;
+        if (!ta || !ta.matches || !ta.matches('textarea[data-ni-ta]')) return;
+        if (noteInline) { noteInline.selStart = ta.selectionStart; noteInline.selEnd = ta.selectionEnd; }
+      });
+    });
+    document.addEventListener('mousedown', function (e) {
+      var b = e.target && e.target.closest ? e.target.closest('.note-inline .ni-tools button') : null;
+      if (b) e.preventDefault();
+    });
+    document.addEventListener('click', function (e) {
+      var b = e.target && e.target.closest ? e.target.closest('.note-inline .ni-tools button[data-ni]') : null;
+      if (!b) return;
+      e.preventDefault();
+      noteToolAction(b.getAttribute('data-ni'));
+    });
+    document.addEventListener('paste', function (e) {
+      var ta = e.target;
+      if (!ta || !ta.matches || !ta.matches('textarea[data-ni-ta]')) return;
+      var cd = e.clipboardData;
+      if (!cd) return;
+      var imgs = [];
+      if (cd.items) {
+        for (var i = 0; i < cd.items.length; i++) {
+          var it = cd.items[i];
+          if (it && it.kind === 'file' && /^image\//i.test(it.type || '')) {
+            var f = it.getAsFile();
+            if (f) imgs.push(f);
+          }
+        }
+      } else if (cd.files) {
+        for (var k = 0; k < cd.files.length; k++) if (/^image\//i.test(cd.files[k].type || '')) imgs.push(cd.files[k]);
+      }
+      if (!imgs.length) return;
+      e.preventDefault();
+      if (noteInline) { noteInline.selStart = ta.selectionStart; noteInline.selEnd = ta.selectionEnd; }
+      noteInsertImages(imgs);
+    });
+    document.addEventListener('dragover', function (e) {
+      var ta = e.target;
+      if (ta && ta.matches && ta.matches('textarea[data-ni-ta]') && e.dataTransfer && e.dataTransfer.types &&
+          Array.prototype.indexOf.call(e.dataTransfer.types, 'Files') >= 0) e.preventDefault();
+    });
+    document.addEventListener('drop', function (e) {
+      var ta = e.target;
+      if (!ta || !ta.matches || !ta.matches('textarea[data-ni-ta]')) return;
+      var dt = e.dataTransfer;
+      if (!dt || !dt.files || !dt.files.length) return;
+      var imgs = [];
+      for (var i = 0; i < dt.files.length; i++) if (/^image\//i.test(dt.files[i].type || '')) imgs.push(dt.files[i]);
+      if (!imgs.length) return;
+      e.preventDefault();
+      if (noteInline) { noteInline.selStart = ta.selectionStart; noteInline.selEnd = ta.selectionEnd; }
+      noteInsertImages(imgs);
+    });
+  }
+  function bindNotes() {
+    bindNoteGlobal();
+    var view = $('view-notes');
+    if (view) {
+      view.addEventListener('click', function (e) {
+        var t = e.target;
+        if (!t || !t.closest) return;
+        if (t.closest('.note-inline')) return;
+        var cell = t.closest('.nt-cell[data-nt-date]');
+        if (cell) {
+          var cdk = cell.getAttribute('data-nt-date');
+          if (noteInline) noteCommitInline({ quiet: true });
+          state.notesDay = cdk;
+          renderNotes();
+          return;
+        }
+        var add = t.closest('[data-note-new]');
+        if (add) { noteStartNew(add.getAttribute('data-note-new'), 'side'); return; }
+        if (t.closest('.nt-body a')) return;
+        var im = t.closest('.nt-body img');
+        if (im) { openNoteLightbox(im.getAttribute('src')); return; }
+        var edit = t.closest('[data-note-edit]');
+        if (edit) { noteStartEdit(edit.getAttribute('data-note-edit')); return; }
+        var del = t.closest('[data-note-del]');
+        if (del) {
+          var did = del.getAttribute('data-note-del');
+          if (noteInline) { noteCommitInline({ quiet: true }); notePaintHost(); }
+          askDeleteNote(did);
+          return;
+        }
+        var jump = t.closest('[data-nt-jump]');
+        if (jump) {
+          var jd = jump.getAttribute('data-nt-jump');
+          if (noteInline) noteCommitInline({ quiet: true });
+          state.notesQuery = '';
+          if ($('ntSearch')) $('ntSearch').value = '';
+          state.notesCal = { year: Number(jd.slice(0, 4)), month: Number(jd.slice(5, 7)) };
+          state.notesDay = jd;
+          renderNotes();
+          var card = view.querySelector('.nt-card[data-note-id]');
+          if (card && card.scrollIntoView) { try { card.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (er) {} }
+          return;
+        }
+        if (t.closest('#ntClearSearch')) {
+          state.notesQuery = '';
+          if ($('ntSearch')) $('ntSearch').value = '';
+          renderNotes();
+          if ($('ntSearch')) $('ntSearch').focus();
+          return;
+        }
+      });
+    }
+    var dayBox = $('calDayBoard');
+    if (dayBox) {
+      dayBox.addEventListener('click', function (e) {
+        var t = e.target;
+        if (!t || !t.closest) return;
+        if (t.closest('.note-inline')) return;
+        var add = t.closest('[data-note-new]');
+        if (add) { noteStartNew(add.getAttribute('data-note-new'), 'day'); return; }
+        if (t.closest('a')) return;
+        var img = t.closest('.nt-body img');
+        if (img) { openNoteLightbox(img.getAttribute('src')); return; }
+        var edit = t.closest('[data-note-edit]');
+        if (edit) { noteStartEdit(edit.getAttribute('data-note-edit')); return; }
+        var del = t.closest('[data-note-del]');
+        if (del) {
+          var did = del.getAttribute('data-note-del');
+          if (noteInline) { noteCommitInline({ quiet: true }); notePaintHost(); }
+          askDeleteNote(did);
+          return;
+        }
+      });
+    }
     if ($('ntPrev')) $('ntPrev').addEventListener('click', function () { notesShiftMonth(-1); });
     if ($('ntNext')) $('ntNext').addEventListener('click', function () { notesShiftMonth(1); });
     if ($('ntToday')) $('ntToday').addEventListener('click', notesGoToday);
-    if ($('ntAddBtn')) $('ntAddBtn').addEventListener('click', function () { openNoteEditor(null, state.notesDay || todayStr()); });
+    if ($('ntAddBtn')) $('ntAddBtn').addEventListener('click', function () { noteStartNew(state.notesDay || todayStr(), 'side'); });
     if ($('ntSearch')) $('ntSearch').addEventListener('input', function () {
       state.notesQuery = this.value || '';
       renderNotes();
     });
-
-    var ed = $('noteEditor');
-    if (ed) {
-      ed.addEventListener('input', paintNoteEditor);
-      ed.addEventListener('keyup', noteSaveSel);
-      ed.addEventListener('mouseup', noteSaveSel);
-      ed.addEventListener('focus', noteSaveSel);
-      ed.addEventListener('paste', function (e) {
-        var cd = e.clipboardData;
-        if (!cd) return;
-        var imgs = [];
-        if (cd.items) {
-          for (var i = 0; i < cd.items.length; i++) {
-            var it = cd.items[i];
-            if (it && it.kind === 'file' && /^image\//i.test(it.type || '')) {
-              var f = it.getAsFile();
-              if (f) imgs.push(f);
-            }
-          }
-        } else if (cd.files) {
-          for (var k = 0; k < cd.files.length; k++) if (/^image\//i.test(cd.files[k].type || '')) imgs.push(cd.files[k]);
-        }
-        if (imgs.length) { e.preventDefault(); noteSaveSel(); insertNoteImages(imgs); return; }
-        /* 粘贴文字 / 富文本也接管：剪贴板里的 HTML 先过白名单再插入，
-           不让带事件属性的外部标签直接落进可编辑区 */
-        var pHtml = cd.getData ? (cd.getData('text/html') || '') : '';
-        var pText = cd.getData ? (cd.getData('text/plain') || '') : '';
-        if (pHtml || pText) {
-          e.preventDefault();
-          noteSaveSel();
-          if (pHtml) {
-            noteInsertHtml(sanitizeNoteHtml(pHtml));
-          } else {
-            var lines = pText.split(/\r?\n/);
-            var frag = lines.map(function (ln) { return '<div>' + (ln ? esc(ln) : '<br>') + '</div>'; }).join('');
-            noteInsertHtml(frag || '<div><br></div>');
-          }
-        }
-      });
-      ed.addEventListener('dragover', function (e) {
-        if (e.dataTransfer && e.dataTransfer.types && Array.prototype.indexOf.call(e.dataTransfer.types, 'Files') >= 0) e.preventDefault();
-      });
-      ed.addEventListener('drop', function (e) {
-        var dt = e.dataTransfer;
-        if (!dt || !dt.files || !dt.files.length) return;
-        var imgs = [];
-        for (var i = 0; i < dt.files.length; i++) if (/^image\//i.test(dt.files[i].type || '')) imgs.push(dt.files[i]);
-        if (!imgs.length) return;
-        e.preventDefault();
-        try {
-          if (document.caretRangeFromPoint) {
-            var r = document.caretRangeFromPoint(e.clientX, e.clientY);
-            if (r) {
-              var sel = window.getSelection();
-              sel.removeAllRanges(); sel.addRange(r); noteSaveSel();
-            }
-          }
-        } catch (er) {}
-        insertNoteImages(imgs);
-      });
-    }
-    var tools = document.querySelector('.note-tools');
-    if (tools) {
-      tools.addEventListener('mousedown', function (e) {
-        if (e.target.closest && e.target.closest('button[data-nc]')) { e.preventDefault(); noteSaveSel(); }
-      });
-      tools.addEventListener('click', function (e) {
-        var b = e.target.closest ? e.target.closest('button[data-nc]') : null;
-        if (!b) return;
-        var cmd = b.getAttribute('data-nc');
-        if (cmd === 'image') { var f = $('noteFile'); if (f) { noteSaveSel(); f.click(); } return; }
-        if (cmd === 'link') { noteInsertLink(); return; }
-        noteRestoreSel();
-        try {
-          if (cmd === 'bold') document.execCommand('bold', false);
-          else if (cmd === 'italic') document.execCommand('italic', false);
-          else if (cmd === 'underline') document.execCommand('underline', false);
-          else if (cmd === 'ul') document.execCommand('insertUnorderedList', false);
-          else if (cmd === 'ol') document.execCommand('insertOrderedList', false);
-          else if (cmd === 'quote') document.execCommand('formatBlock', false, 'blockquote');
-        } catch (er) {}
-        noteSaveSel();
-        paintNoteEditor();
-      });
-    }
-    if ($('noteFile')) $('noteFile').addEventListener('change', function () {
-      var files = Array.prototype.slice.call(this.files || []);
-      this.value = '';
-      if (files.length) insertNoteImages(files);
-    });
-    if ($('noteDate')) $('noteDate').addEventListener('change', function () {
-      if (this.value) {
-        state.notesDay = this.value;
-        if (state.view === 'notes') renderNotes();
-      }
-    });
-    if ($('noteClose')) $('noteClose').addEventListener('click', closeNoteEditor);
-    if ($('noteCancel')) $('noteCancel').addEventListener('click', closeNoteEditor);
-    if ($('noteSave')) $('noteSave').addEventListener('click', saveNoteEditor);
-    if ($('noteDelete')) $('noteDelete').addEventListener('click', function () {
-      if (state.noteEditingId) askDeleteNote(state.noteEditingId);
-    });
-    var nb = $('noteBackdrop');
-    if (nb) {
-      var noteDownOnBack = false;
-      nb.addEventListener('mousedown', function (e) { noteDownOnBack = (e.target === nb); });
-      nb.addEventListener('pointerdown', function (e) { noteDownOnBack = (e.target === nb); });
-      nb.addEventListener('click', function (e) {
-        if (e.target === nb && noteDownOnBack) { noteDownOnBack = false; closeNoteEditor(); return; }
-        noteDownOnBack = false;
-      });
-    }
     if ($('noteLightbox')) $('noteLightbox').addEventListener('click', closeNoteLightbox);
   }
 
@@ -6521,6 +6825,8 @@
   }
   function setView(view, cubeTab) {
     if (!VIEW_META[view]) return;
+    /* 离开随笔页时，把还在内联编辑的随笔先收尾保存 */
+    if (noteInline && state.view === 'notes' && view !== 'notes') noteCommitInline({ quiet: true });
     /* 切页先把自定义下拉收掉：面板挂在 body 上，视图换了它不会自己消失 */
     if (window.UISelect) { try { window.UISelect.close(); } catch (e) {} }
     if (view !== 'cube') {
@@ -9013,7 +9319,6 @@
         if (veil && !veil.hidden) { cubeCloseFrameModal(); return; }
         if (!$('confirmBackdrop').hidden) { closeConfirm(); return; }
         if ($('noteLightbox') && !$('noteLightbox').hidden) { closeNoteLightbox(); return; }
-        if ($('noteBackdrop') && !$('noteBackdrop').hidden) { closeNoteEditor(); return; }
         closeModal('esc');
         return;
       }
@@ -9031,7 +9336,7 @@
       if (!typing && !e.metaKey && !e.ctrlKey && !e.altKey) {
         if (e.key === 'n' || e.key === 'N') {
           e.preventDefault();
-          if (state.view === 'notes') openNoteEditor(null, state.notesDay || todayStr());
+          if (state.view === 'notes') noteStartNew(state.notesDay || todayStr(), 'side');
           else openModal();
           return;
         }

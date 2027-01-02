@@ -149,9 +149,11 @@ function cleanLayout(L) {
   }
   return { v, order, spans };
 }
-/* 随笔：整份存在 state 里跟着账本同步。内容在白名单里清洗，不信任客户端；
-   图片是内嵌 data URL，单篇与总量都要设上限，防止把 state.json 撑爆。 */
-const NOTE_MAX_TOTAL = 900 * 1024, NOTE_MAX_HTML = 500000, NOTE_MAX_COUNT = 4000;
+/* 随笔：整份存在 state 里跟着账本同步。v1.23.0 起正文是 Markdown 纯文本（md），
+   客户端渲染前会先转义；这里只做字段白名单与体积上限，不信任客户端。
+   旧版 v1.22.0 留下的 html / text 原样保留给前端迁移，迁移后只存 md。
+   总量按 UTF-8 字节限制，保证 state.json 不超过 GitHub Contents API 的 1MB 读取上限。 */
+const NOTE_MAX_TOTAL = 900 * 1024, NOTE_MAX_MD = 500000, NOTE_MAX_HTML = 500000, NOTE_MAX_COUNT = 4000;
 function cleanNotes(a) {
   if (!Array.isArray(a)) return [];
   const out = [], seen = new Set();
@@ -164,12 +166,19 @@ function cleanNotes(a) {
     let id = String(n.id || '').replace(/[^A-Za-z0-9_.-]/g, '').slice(0, 48);
     if (!id) id = 'n' + out.length;
     if (seen.has(id)) continue;
-    const html = String(n.html == null ? '' : n.html).slice(0, NOTE_MAX_HTML);
-    const text = String(n.text == null ? '' : n.text).slice(0, 20000);
-    const item = {
-      id, date, html, text,
-      created: Number(n.created) || 0, updated: Number(n.updated) || 0
-    };
+    const item = { id, date, created: Number(n.created) || 0, updated: Number(n.updated) || 0 };
+    if (typeof n.md === 'string') {
+      const md = n.md.replace(/\r\n?/g, '\n').slice(0, NOTE_MAX_MD);
+      if (!md.trim()) continue;
+      item.md = md;
+    } else {
+      /* 旧版富文本随笔：留给前端 cleanNotes 转成 md */
+      const html = String(n.html == null ? '' : n.html).slice(0, NOTE_MAX_HTML);
+      const text = String(n.text == null ? '' : n.text).slice(0, 20000);
+      if (!html && !text.trim()) continue;
+      item.html = html;
+      item.text = text;
+    }
     const size = Buffer.byteLength(JSON.stringify(item), 'utf8') + 2;
     if (total + size > NOTE_MAX_TOTAL) break;
     total += size;
