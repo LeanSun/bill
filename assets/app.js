@@ -10,7 +10,7 @@
 
   /* 资源版本：本地静态页每次发布都得换 URL，否则浏览器会拿 max-age=600
      的旧副本 —— 改了样式/脚本却在页面上看不见，多半就是这一层。 */
-  var ASSET_V = '1.24.0';
+  var ASSET_V = '1.25.0';
 
   /* ---------------- 常量 ----------------
      SEED / 年份不再是脚本加载时就算好的常量：私人数据要等门禁脚本
@@ -1969,6 +1969,46 @@
       if (mm.exp > 0 && (!minM || mm.exp < minM.exp)) minM = mm;
     });
     if (expMonths < 2) minM = null;
+    /* v1.25.0：收支极值与每月固定支出。
+       固定支出 = 同一项目（备注，缺备注退分类）在 ≥2 个不同月份出现、
+       金额相近（2 个月 ≤ +8%，≥3 个月 ≤ +25%），按各月均值计「每月约 ¥X」。 */
+    var incByDay = {}, topInc = null;
+    inc.forEach(function (r) {
+      incByDay[r.date] = round((incByDay[r.date] || 0) + r.amount);
+      if (!topInc || r.amount > topInc.amount) topInc = r;
+    });
+    var incDays = Object.keys(incByDay).map(function (k) { return { date: k, value: incByDay[k] }; })
+      .sort(function (a, b) { return b.value - a.value; });
+    var incPeakDay = incDays[0] || null;
+    var maxMonth = null, incMaxMonth = null, incMaxM = 0;
+    months.forEach(function (mm) {
+      if (mm.m > elapsedM) return;
+      if (!maxMonth || mm.exp > maxMonth.exp) maxMonth = mm;
+      if (mm.inc > incMaxM) { incMaxM = mm.inc; incMaxMonth = mm; }
+    });
+    var fixGroups = {};
+    exp.forEach(function (r) {
+      var k = String(r.note || '').trim().replace(/\s+/g, ' ');
+      if (!k) k = String(r.category || '') + (r.subcategory ? '·' + r.subcategory : '');
+      if (!k) return;
+      if (!fixGroups[k]) fixGroups[k] = { name: k, list: [] };
+      fixGroups[k].list.push(r);
+    });
+    var fixedAll = [];
+    Object.keys(fixGroups).forEach(function (k) {
+      var g = fixGroups[k], ms = {}, amts = [], lastDate = '';
+      g.list.forEach(function (r) { ms[r.month] = 1; amts.push(r.amount); if (r.date > lastDate) lastDate = r.date; });
+      var nm = Object.keys(ms).length;
+      if (nm < 2) return;
+      var mn = Math.min.apply(null, amts), mx = Math.max.apply(null, amts);
+      if (mn <= 0 || mx > mn * (nm >= 3 ? 1.25 : 1.08)) return;
+      var avg = round(amts.reduce(function (a, b) { return a + b; }, 0) / amts.length);
+      fixedAll.push({ name: k, monthly: avg, months: nm, lastDate: lastDate });
+    });
+    fixedAll.sort(function (a, b) { return b.monthly - a.monthly || b.months - a.months; });
+    var fixedMonthly = round(fixedAll.reduce(function (t, f) { return t + f.monthly; }, 0));
+    var avgMonth = totalExp / Math.max(1, elapsedM), avgDay = totalExp / Math.max(1, elapsed);
+    var wkPctTile = totalExp > 0 ? (byWd[0] + byWd[6]) / totalExp * 100 : 0;
     /* 最长连续记账（按自然日连续，中间断一天重新计） */
     var dates = Object.keys(daySet).sort();
     var streak = 0, bestStreak = 0, prevT = null;
@@ -2078,18 +2118,60 @@
     var catsPanel = '<div class="an-panel an-catpanel">' +
       '<div class="an-pttl">分类排行<span>占全年支出</span></div>' +
       '<div class="an-cats">' + (catsHTML || '<p class="an-none">还没有支出记录</p>') + '</div></div>';
+    var tileData = [];
+    if (!expOnly) {
+      tileData.push(['年度收入', fmtBig(totalInc), inc.length + ' 笔']);
+      tileData.push(['年度结余', fmtBig(balance), rate === null ? '—' : '储蓄率 ' + rate.toFixed(1) + '%']);
+    }
+    tileData.push(['月均支出', fmtBig(avgMonth), (isCur ? '已过 ' : '全年 ') + elapsedM + ' 个月']);
+    tileData.push(['日均支出', fmtBig(avgDay), '已过 ' + elapsed + ' 天']);
+    tileData.push(['记账天数', daysWith + ' 天', '占' + (isCur ? '已过 ' + elapsed : dimY) + ' 天的 ' + (daysWith / (isCur ? elapsed : dimY) * 100).toFixed(0) + '%']);
+    tileData.push(['周末支出', fmtBig(wkSum), totalExp > 0 ? '占支出 ' + wkPctTile.toFixed(0) + '%' : '—']);
+    tileData.push(['支出笔均', fmtBig(exp.length ? totalExp / exp.length : 0), exp.length + ' 笔支出']);
+    tileData.push(['支出最多月', maxMonth && maxMonth.exp > 0 ? maxMonth.m + ' 月' : '—', maxMonth && maxMonth.exp > 0 ? fmtBig(maxMonth.exp) : '']);
+    if (!expOnly) tileData = tileData.slice(0, 6);   /* 隐私模式已自动少收入/结余两格，保持 6 格 */
+    var metricsHTML = '<div class="an-metrics">' + tileData.map(function (t) {
+      return '<div class="an-tile"><i>' + esc(t[0]) + '</i><b>' + esc(t[1]) + '</b><em>' + esc(t[2]) + '</em></div>';
+    }).join('') + '</div>';
+    var extRows = [
+      factRow('花费最多一天', peakDay ? dateCn(peakDay.date) : '—', peakDay ? fmtBig(peakDay.value) : '', peakDay ? ' data-an-day="' + esc(peakDay.date) + '"' : ''),
+      factRow('花费最贵一笔', topRec ? (topRec.note || topRec.category) : '—', topRec ? fmtBig(topRec.amount) : '', topRec ? ' data-an-day="' + esc(topRec.date) + '"' : '')
+    ];
+    if (!expOnly) {
+      extRows.push(factRow('收入最多一天', incPeakDay ? dateCn(incPeakDay.date) : '—', incPeakDay ? fmtBig(incPeakDay.value) : '', incPeakDay ? ' data-an-day="' + esc(incPeakDay.date) + '"' : ''));
+      extRows.push(factRow('收入最贵一笔', topInc ? (topInc.note || topInc.category) : '—', topInc ? fmtBig(topInc.amount) : '', topInc ? ' data-an-day="' + esc(topInc.date) + '"' : ''));
+      extRows.push(factRow('收入最多月', incMaxMonth ? incMaxMonth.m + ' 月' : '—', incMaxMonth ? fmtBig(incMaxMonth.inc) : '', incMaxMonth ? ' data-an-month="' + incMaxMonth.m + '"' : ''));
+    }
+    extRows.push(factRow('支出最多月', maxMonth && maxMonth.exp > 0 ? maxMonth.m + ' 月' : '—', maxMonth && maxMonth.exp > 0 ? fmtBig(maxMonth.exp) : '', maxMonth && maxMonth.exp > 0 ? ' data-an-month="' + maxMonth.m + '"' : ''));
+    var extremesPanel = '<div class="an-panel an-extremes">' +
+      '<div class="an-pttl">收支极值<span>点条目跳到当天 / 当月</span></div>' +
+      '<div class="an-factlist">' + extRows.join('') + '</div></div>';
+    var fixedRows = fixedAll.length ? fixedAll.slice(0, 5).map(function (f) {
+      return '<button type="button" class="an-fix-row" data-an-day="' + esc(f.lastDate) +
+        '" data-tip="' + esc(f.name + ' · ' + f.months + ' 个月有记录，点此看最近一次') + '">' +
+        '<span>' + esc(f.name) + '</span><b>' + fmtBig(f.monthly) + '</b><i>' + f.months + ' 个月</i></button>';
+    }).join('') : '<p class="an-none">还没有识别出固定支出：同一项目在不同月份出现 ≥2 次、金额相近才算</p>';
+    var fixedPanel = '<div class="an-panel an-fixed">' +
+      '<div class="an-pttl">每月固定支出<span>跨月重复 · 金额相近</span></div>' +
+      '<div class="an-fix-sum">合计约 <b>' + fmtBig(fixedMonthly) + '</b> / 月' +
+      (fixedAll.length ? '<em>' + fixedAll.length + ' 项</em>' : '') + '</div>' +
+      '<div class="an-fix-list">' + fixedRows + '</div></div>';
+    var extraHTML = '<div class="an-extra">' + extremesPanel + fixedPanel + '</div>';
     var noteParts = [];
     noteParts.push(y + ' 年你在 ' + daysWith + ' 天里记了 ' + recs.length + ' 笔账');
     if (totalExp > 0) {
       noteParts.push((expOnly ? '' : '收入 ' + fmtBig(totalInc) + '、') + '支出 ' + fmtBig(totalExp) +
         (isCur ? '' : '，日均 ' + fmtBig(totalExp / dimY)));
     }
-    if (peakDay) noteParts.push('最贵的一天是 ' + dateCn(peakDay.date) + '（' + fmtBig(peakDay.value) + '）');
+    if (peakDay) noteParts.push('花费最多的一天是 ' + dateCn(peakDay.date) + '（' + fmtBig(peakDay.value) + '）');
+    if (!expOnly && incPeakDay) noteParts.push('收入最多的一天是 ' + dateCn(incPeakDay.date) + '（' + fmtBig(incPeakDay.value) + '）');
     if (cats.length && totalExp > 0) noteParts.push(cats[0].name + '占支出的 ' + (cats[0].value / totalExp * 100).toFixed(0) + '%');
+    if (fixedAll.length) noteParts.push('每月固定支出约 ' + fmtBig(fixedMonthly) + '（' + fixedAll.length + ' 项）');
     if (!expOnly && yoy !== null) noteParts.push('比 ' + (y - 1) + ' 年' + (isCur ? '同期' : '') + (yoy >= 0 ? '多花 ' : '少花 ') + Math.abs(yoy).toFixed(1) + '%');
     var noteHTML = '<p class="an-note">' + esc(noteParts.join('，') + '。') + '</p>';
     box.innerHTML = hero + progHTML +
-      '<div class="an-grid">' + monthsPanel + factsPanel + catsPanel + '</div>' + noteHTML;
+      '<div class="an-grid">' + monthsPanel + factsPanel + catsPanel + '</div>' +
+      metricsHTML + extraHTML + noteHTML;
   }
 
   /* v1.11.6 #3：年度最贵的一天 / 最贵的一笔 —— 两个极值榜单，
@@ -6244,7 +6326,7 @@
     var editingNew = !!(noteInline && noteInline.host === 'day' && noteInline.isNew && noteInline.date === key);
     var html = '<div class="day-notes" id="dayNotes" data-notes-date="' + key + '">' +
       '<div class="dn-head">' +
-      '<div class="dn-title"><h4>随笔</h4><span>Markdown · 点击正文即可编辑，点别处收起</span></div>' +
+      '<div class="dn-title"><h4>随笔</h4><span>Markdown · 点击正文即可编辑，点别处自动保存</span></div>' +
       '<button type="button" class="dn-add" data-note-new="' + key + '">＋ 写随笔</button>' +
       '</div>';
     if (!list.length && !editingNew) {
@@ -6400,15 +6482,21 @@
       '<div class="ni-tools" role="toolbar" aria-label="Markdown 格式">' +
       '<button type="button" data-ni="bold" title="加粗 **文字**">B</button>' +
       '<button type="button" data-ni="italic" title="斜体 *文字*"><i>I</i></button>' +
+      '<button type="button" data-ni="strike" title="删除线 ~~文字~~"><s>S</s></button>' +
       '<span class="ni-vr" aria-hidden="true"></span>' +
-      '<button type="button" data-ni="heading" title="标题">H</button>' +
-      '<button type="button" data-ni="list" title="无序列表">• 列表</button>' +
-      '<button type="button" data-ni="quote" title="引用">&gt; 引用</button>' +
+      '<button type="button" data-ni="heading" title="标题 ###">H</button>' +
+      '<button type="button" data-ni="list" title="无序列表 - ">• 列表</button>' +
+      '<button type="button" data-ni="olist" title="有序列表 1. ">1. 序号</button>' +
+      '<button type="button" data-ni="quote" title="引用 > ">&gt; 引用</button>' +
+      '<span class="ni-vr" aria-hidden="true"></span>' +
+      '<button type="button" data-ni="hr" title="分割线 ---">— 分割</button>' +
+      '<button type="button" data-ni="code" title="行内代码 `代码`">&lt;/&gt;</button>' +
+      '<button type="button" data-ni="codeblock" title="代码块 ```">代码块</button>' +
       '<span class="ni-vr" aria-hidden="true"></span>' +
       '<button type="button" data-ni="link" title="插入链接">链接</button>' +
       '<button type="button" data-ni="image" title="插入图片">图片</button>' +
       '</div>' +
-      '<textarea class="ni-ta" data-ni-ta rows="4" spellcheck="false" aria-label="随笔内容（Markdown）" placeholder="随手记点什么…支持 Markdown：**加粗**、*斜体*、- 列表、&gt; 引用、[链接](https://…)；可直接粘贴或拖入图片">' + esc(cur.draft || '') + '</textarea>' +
+      '<textarea class="ni-ta" data-ni-ta rows="4" spellcheck="false" aria-label="随笔内容（Markdown）" placeholder="随手记点什么…支持 Markdown：**加粗**、*斜体*、~~删除线~~、标题、- 列表、1. 序号、&gt; 引用、--- 分割线、`代码`、[链接](https://…)；可直接粘贴或拖入图片">' + esc(cur.draft || '') + '</textarea>' +
       '<div class="ni-foot"><span>Esc 取消 · Ctrl/⌘+Enter 完成</span><span class="ni-status" data-ni-status></span></div>' +
       '</div>';
   }
@@ -6446,9 +6534,32 @@
     var el = document.querySelector('[data-ni-status]');
     if (el) el.textContent = txt || '';
   }
+  /* v1.25.0：随笔的进入/退出编辑只换随笔这一块 DOM。
+     原实现走 renderBoard / renderAll，saveStore() 让 storeRev++ 使「今日统计」的
+     insSig 变化，右侧五张小图被整块重建并重播数字滚动与 insIn 入场动画 ——
+     现在今日统计、当日明细、KPI、图表一概不动，也不再有整页「收起/展开」的跳动。 */
   function notePaintHost() {
     if (state.view === 'notes') { renderNotes(); return; }
-    if (state.view === 'calendar' && state.scale === 'day') { renderBoard(); }
+    if (state.view === 'calendar' && state.scale === 'day') {
+      var host = $('dayNotes');
+      if (host && host.parentNode) {
+        var key = host.getAttribute('data-notes-date') || dateKey(anchorDate());
+        var listBox = host.closest('.day-list');
+        var top = listBox ? listBox.scrollTop : 0;
+        var tmp = document.createElement('div');
+        tmp.innerHTML = dayNotesHTML(key);
+        var fresh = tmp.firstElementChild;
+        if (fresh) {
+          host.parentNode.replaceChild(fresh, host);
+          if (listBox) listBox.scrollTop = top;
+          if (noteInline && noteInline.host === 'day') noteFocusInline(false);
+          return;
+        }
+      }
+      renderBoard();
+      return;
+    }
+    renderAll();
   }
   function noteStartNew(date, host) {
     if (LOCKED) { showLockGate(true); return; }
@@ -6548,7 +6659,7 @@
     state.notesCal = { year: Number(item.date.slice(0, 4)), month: Number(item.date.slice(5, 7)) };
     state.notesDay = item.date;
     if (!quiet) {
-      renderAll();
+      notePaintHost();
       toast(cur.isNew ? '随笔已保存' : '随笔已更新', 'success', { low: true, ms: 1500 });
     }
     return true;
@@ -6689,13 +6800,24 @@
     if (le < 0) le = v.length;
     var lines = v.slice(ls, le).split('\n');
     var all = lines.every(function (ln) { return re.test(ln); });
-    lines = lines.map(function (ln) {
+    lines = lines.map(function (ln, k) {
       if (all) return ln.replace(re, '');
-      return re.test(ln) ? ln : make(ln);
+      return re.test(ln) ? ln : make(ln, k);
     });
     var rep = lines.join('\n');
     ta.value = v.slice(0, ls) + rep + v.slice(le);
     try { if (document.activeElement === ta) ta.focus(); ta.setSelectionRange(ls, ls + rep.length); } catch (er) {}
+    noteAfterEdit(ta);
+  }
+  function noteInsertLine(ta, line) {
+    var s = ta.selectionStart, e = ta.selectionEnd;
+    var pre = ta.value.slice(0, s), post = ta.value.slice(e);
+    if (pre && !/\n$/.test(pre)) pre += '\n';
+    var ins = line + '\n';
+    if (post && !/^\n/.test(post)) ins += '\n';
+    ta.value = pre + ins + post;
+    var pos = pre.length + line.length + 1;
+    try { if (document.activeElement === ta) ta.focus(); ta.setSelectionRange(pos, pos); } catch (er) {}
     noteAfterEdit(ta);
   }
   function noteToolAction(cmd) {
@@ -6703,9 +6825,24 @@
     if (!ta || !noteInline) return;
     if (cmd === 'bold') { noteReplaceSel(ta, '**', '**', '加粗文字'); return; }
     if (cmd === 'italic') { noteReplaceSel(ta, '*', '*', '斜体文字'); return; }
+    if (cmd === 'strike') { noteReplaceSel(ta, '~~', '~~', '删除线文字'); return; }
     if (cmd === 'heading') { notePrefixLines(ta, /^#{1,4}\s+/, function (ln) { return '### ' + ln; }); return; }
     if (cmd === 'list') { notePrefixLines(ta, /^[-*+]\s+/, function (ln) { return '- ' + ln; }); return; }
+    if (cmd === 'olist') { notePrefixLines(ta, /^\s*\d+[.)]\s+/, function (ln, k) { return (k + 1) + '. ' + ln; }); return; }
     if (cmd === 'quote') { notePrefixLines(ta, /^>\s?/, function (ln) { return '> ' + ln; }); return; }
+    if (cmd === 'hr') { noteInsertLine(ta, '---'); return; }
+    if (cmd === 'code') { noteReplaceSel(ta, '`', '`', '代码'); return; }
+    if (cmd === 'codeblock') {
+      var cs = ta.selectionStart, ce = ta.selectionEnd, sel = ta.value.slice(cs, ce) || '代码';
+      var cp = ta.value.slice(0, cs), cq = ta.value.slice(ce);
+      if (cp && !/\n$/.test(cp)) cp += '\n';
+      if (cq && !/^\n/.test(cq)) cq = '\n' + cq;
+      ta.value = cp + '```\n' + sel + '\n```\n' + cq;
+      var cpos = cp.length + 4;
+      try { if (document.activeElement === ta) ta.focus(); ta.setSelectionRange(cpos, cpos + sel.length); } catch (er) {}
+      noteAfterEdit(ta);
+      return;
+    }
     if (cmd === 'link') {
       var s = ta.selectionStart, e = ta.selectionEnd, sel = ta.value.slice(s, e), hasSel = !!sel.trim();
       var raw = window.prompt('链接地址（http / https）', 'https://');
@@ -6727,7 +6864,7 @@
     if (noteInline && noteInline.id === id) noteInline = null;
     state.store.notes = notesAll().filter(function (n) { return n.id !== id; });
     saveStore();
-    renderAll();
+    notePaintHost();
     toast('已删除这篇随笔', 'info', { low: true });
   }
   function askDeleteNote(id) {
@@ -10553,7 +10690,7 @@
     spans: {
       /* v1.9.1：趋势卡 4x6 时表头占 78、小结占 73，画布只剩 136px —— 12 根柱子
          挤在里面读不出高低。加高到 8 行，画布回到 250 上下。 */
-      kpi: [12, 3], annual: [12, 10], calheat: [12, 7],
+      kpi: [12, 3], annual: [12, 18], calheat: [12, 7],
       /* v1.12.12：每行跨度之和必须正好 12，否则 dense 流会在行尾留半格空洞。
          行 1 = 趋势 8 + (构成 4 / 结余 4 上下叠)；行 2 = 4+4+4；行 3 = 走势整行。
          v1.15.4：构成改成整行（12 列）× 11 行的月度交叉表 —— 12 个月一次看全，
@@ -10637,6 +10774,10 @@
     if (Array.isArray(L.order) && L.order.indexOf('annual') < 0) {
       var ki = L.order.indexOf('kpi');
       L.order.splice(ki >= 0 ? ki + 1 : 0, 0, 'annual');
+    }
+    /* v1.25.0：年度总结加了收支极值与固定支出，老默认跨度 [12,10] 升级到 [12,18] */
+    if (L.spans && Array.isArray(L.spans.annual) && Number(L.spans.annual[1]) <= 10) {
+      L.spans.annual = [12, 18];
     }
     var byId = {}, i;
     Array.prototype.forEach.call(ovGrid.children, function (el) {
