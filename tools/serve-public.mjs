@@ -6,7 +6,9 @@
  *
  * 做三件事：
  *   1. 启动本机的轻账后端（server/server.js）
- *   2. 拉起 Cloudflare 临时隧道（cloudflared tunnel），把本机端口映射成 https 公网地址
+ *   2. 拉起临时隧道，把本机端口映射成 https 公网地址：依次尝试
+ *      Cloudflare（cloudflared tunnel）→ Tunnelmole（npm 小包，HTTPS 中继，实测最快）→
+ *      Pinggy（系统自带 ssh，免安装）；哪个通了用哪个
  *   3. 打印这个地址：手机 / 外网打开它，就是同一个站点、同一份数据（数据仍落在
  *      你配置的 GitHub 私有仓库或 server/data，隧道只负责把页面送到浏览器）
  *
@@ -14,6 +16,9 @@
  *       靠访问口令把门，停止本脚本即断开。
  */
 import fs from 'node:fs';
+import os from 'node:os';
+import dns from 'node:dns/promises';
+import net from 'node:net';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -117,6 +122,93 @@ async function downloadCloudflared() {
   }
 }
 
+/* ---------------- 1.3 Tunnelmole：npm 小包，免注册免交互，HTTPS 中继直连（实测比 SSH 通道快得多） ---------------- */
+const TM_DIR = path.join(ROOT, 'server', 'bin', 'tm');
+const TM_ENTRY = path.join(TM_DIR, 'node_modules', 'tunnelmole', 'dist', 'bin', 'tunnelmole.js');
+
+function findTunnelmole() {
+  return fs.existsSync(TM_ENTRY) ? TM_ENTRY : '';
+}
+
+function installTunnelmole() {
+  if (findTunnelmole()) return TM_ENTRY;
+  log('正在安装备用隧道组件 Tunnelmole 到 server/bin/tm/（约 20 秒，只有第一次需要）…');
+  try {
+    fs.mkdirSync(TM_DIR, { recursive: true });
+    const pkg = path.join(TM_DIR, 'package.json');
+    if (!fs.existsSync(pkg)) fs.writeFileSync(pkg, JSON.stringify({ name: 'qz-tunnel', private: true, version: '1.0.0' }, null, 2));
+    const npm = 'npm';
+    const regs = ['https://registry.npmmirror.com', ''];
+    for (const reg of regs) {
+      const args = ['install', 'tunnelmole', '--no-audit', '--no-fund', '--loglevel=error'];
+      if (reg) args.push('--registry=' + reg);
+      const r = spawnSync(npm, args, { cwd: TM_DIR, stdio: 'inherit', shell: isWin, timeout: 150000 });
+      if (findTunnelmole()) return TM_ENTRY;
+      if (r.error) log('npm 调用失败：' + r.error.message);
+    }
+  } catch (e) {
+    log('Tunnelmole 安装失败：' + e.message);
+  }
+  return '';
+}
+
+/* ---------------- 1.5 备用通道：找系统自带的 ssh（Pinggy 走它，免安装） ---------------- */
+function findSsh() {
+  if (process.env.SSH_BIN && fs.existsSync(process.env.SSH_BIN)) return process.env.SSH_BIN;
+  const r = spawnSync(isWin ? 'where' : 'which', ['ssh'], { encoding: 'utf8' });
+  const list = r.status === 0
+    ? r.stdout.split(/\r?\n/).map(s => s.trim()).filter(Boolean).filter(p => fs.existsSync(p))
+    : [];
+  /* Windows 自带的 System32\OpenSSH\ssh.exe 连 Pinggy 会认证失败/解析到不通的 IP；
+     如果 PATH 里还有 Git / WorkBuddy 自带的 ssh，优先用它，系统 ssh 垫底 */
+  const sys = isWin ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'OpenSSH', 'ssh.exe') : '';
+  const prefer = list.filter(p => p.toLowerCase() !== sys.toLowerCase());
+  if (prefer.length) return prefer[0];
+  if (sys && fs.existsSync(sys)) return sys;
+  return list[0] || '';
+}
+
+/* Pinggy 的域名会被各地 DNS 解析成不同 IP，有些从本机根本连不通（TCP 443 超时）。
+   自己从多个 DNS 源凑齐候选 IP，TCP 探测后挑一个通的直连，别让 ssh 在域名解析上卡死。 */
+function tcpOpen(ip, port, timeout = 4000) {
+  return new Promise((resolve) => {
+    const t0 = Date.now();
+    const s = net.connect({ host: ip, port, timeout });
+    const done = (ok) => { s.destroy(); resolve(ok ? Date.now() - t0 : Infinity); };
+    s.once('connect', () => done(true));
+    s.once('timeout', () => done(false));
+    s.once('error', () => done(false));
+  });
+}
+
+async function pickPinggyIp() {
+  const set = new Set();
+  try {
+    const list = await dns.resolve4('a.pinggy.io');
+    for (const ip of list) set.add(ip);
+  } catch (e) { /* 系统 DNS 超时也不怕，下面还有公共 DNS */ }
+  const dohUrls = [
+    'https://223.5.5.5/resolve?name=a.pinggy.io&type=A',
+    'https://223.6.6.6/resolve?name=a.pinggy.io&type=A',
+    'https://1.12.12.12/resolve?name=a.pinggy.io&type=A',
+    'https://doh.pub/dns-query?name=a.pinggy.io&type=A'
+  ];
+  await Promise.all(dohUrls.map(async (url) => {
+    try {
+      const r = await fetch(url, { headers: { accept: 'application/dns-json' }, signal: AbortSignal.timeout(5000) });
+      if (!r.ok) return;
+      const j = await r.json();
+      for (const a of j.Answer || []) if (a.type === 1) set.add(a.data);
+    } catch (e) { /* 某个 DNS 源不通就跳过 */ }
+  }));
+  const ips = [...set];
+  if (!ips.length) return 'a.pinggy.io';
+  const probes = await Promise.all(ips.map(async (ip) => ({ ip, ms: await tcpOpen(ip, 443) })));
+  const open = probes.filter(p => Number.isFinite(p.ms)).sort((a, b) => a.ms - b.ms);
+  if (open.length) return open[0].ip;   /* 挑握手最快的那个，实测不同节点带宽差好几倍 */
+  return 'a.pinggy.io';
+}
+
 /* ---------------- 2. 等本机服务就绪 ---------------- */
 async function waitServer(ms) {
   const end = Date.now() + ms;
@@ -142,13 +234,18 @@ async function main() {
     cwd: ROOT, env: process.env, stdio: 'inherit'
   });
 
-  let cf = null;
+  let child = null;        // 当前隧道子进程（cloudflared 或 ssh）
+  let announced = false;   // 是否已拿到公网地址
   let stopping = false;
+  function killChild() {
+    if (child && !child.killed) { try { child.kill(); } catch (e) { /* ignore */ } }
+    child = null;
+  }
   function stop(code) {
     if (stopping) return;
     stopping = true;
     try { fs.unlinkSync(URL_FILE); } catch (e) { /* 可能不存在 */ }
-    if (cf && !cf.killed) { try { cf.kill(); } catch (e) { /* ignore */ } }
+    killChild();
     if (server && !server.killed) { try { server.kill(); } catch (e) { /* ignore */ } }
     setTimeout(() => process.exit(code == null ? 0 : code), 200);
   }
@@ -166,68 +263,163 @@ async function main() {
   }
   log('本机服务已就绪：' + ORIGIN + (health.mode ? '（' + health.mode + '）' : ''));
 
+  /* 拿到公网地址后统一播报并记到文件（手机连同一 WiFi 也能看隧道地址） */
+  function announce(url, kind) {
+    if (announced) return;
+    announced = true;
+    try {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+      fs.writeFileSync(URL_FILE, url + '\n' + new Date().toISOString() + '\n');
+    } catch (e) { /* 写不了也不影响使用 */ }
+    console.log('\n  ==================================================================');
+    console.log('   公网地址已就绪（手机 / 外网用这个打开）：');
+    console.log('');
+    console.log('      ' + url);
+    console.log('');
+    if (kind === 'Cloudflare') {
+      console.log('   通道：Cloudflare 临时隧道；这个地址每次重启都会变，关掉本窗口即断开。');
+    } else if (kind === 'Tunnelmole') {
+      console.log('   通道：Tunnelmole（Cloudflare 临时通道被限流，已自动切换）。');
+      console.log('   这个地址每次重启都会变，关掉本窗口即断开；手机打开直接进入，无需点确认。');
+    } else {
+      console.log('   通道：' + kind + '（Cloudflare 临时通道被限流，已自动切换）。');
+      console.log('   首次打开会先出现一个英文提示页，点页面上的「Enter site」一次即可进入，');
+      console.log('   之后不再出现。免费通道最长约 1 小时，到期重开窗口会换新地址（数据不受影响）。');
+    }
+    console.log('   打开后：左下角「云同步」→ 选「自建服务器」，地址已自动填好，');
+    console.log('   只填访问口令即可登录。等价的本机地址：' + ORIGIN);
+    console.log('  ==================================================================\n');
+  }
+
+  /* 跑一个隧道进程：拿到地址 resolve(true)（之后进程继续跑），失败/超时 resolve(false) 好换下一个 */
+  function runTunnel(kind, cmd, args, urlRe, timeoutMs) {
+    return new Promise((resolve) => {
+      let done = false;
+      let abandoned = false;
+      let buf = '';
+      const p = spawn(cmd, args, { cwd: ROOT, env: process.env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+      child = p;
+      const finish = (ok) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        resolve(ok);
+      };
+      const onData = (b) => {
+        const text = b.toString('utf8');
+        if (VERBOSE) process.stdout.write(text);
+        if (!announced) {
+          buf += text;
+          if (buf.length > 8000) buf = buf.slice(-8000);
+          const m = buf.match(urlRe);
+          if (m) { announce(m[0], kind); finish(true); }
+        }
+      };
+      p.stdout.on('data', onData);
+      p.stderr.on('data', (b) => {
+        onData(b);
+        if (!VERBOSE && !announced) {
+          /* 接管前如果出现错误，别让用户干等 */
+          const t = b.toString('utf8');
+          if (/ERR|error|failed|denied/i.test(t)) process.stderr.write(t);
+        }
+      });
+      p.on('error', (err) => {
+        if (!abandoned) { log(kind + ' 启动失败：' + err.message); finish(false); }
+      });
+      p.on('exit', (code) => {
+        if (announced) {
+          /* 已经能用了，后来断掉：保留本机服务，别把用户晾在一边 */
+          child = null;
+          try { fs.unlinkSync(URL_FILE); } catch (e) { /* 可能已经删了 */ }
+          if (!stopping) {
+            log('公网隧道已断开（' + kind + '，code ' + code + '）。本机和同一 WiFi 照常可用：' + ORIGIN);
+            log('要再开公网，重新双击 start-ledger.cmd 即可。');
+          }
+          return;
+        }
+        if (stopping || abandoned) { finish(false); return; }
+        log(kind + ' 没能建立公网隧道（code ' + code + '）');
+        finish(false);
+      });
+      const timer = setTimeout(() => {
+        if (done || announced) return;
+        abandoned = true;
+        log(kind + ' ' + Math.round(timeoutMs / 1000) + ' 秒内没拿到公网地址，换下一个通道…');
+        try { p.kill(); } catch (e) { /* ignore */ }
+        finish(false);
+      }, timeoutMs);
+    });
+  }
+
+  /* 1) Cloudflare：体验最好（没有提醒页），但共享出口 IP 偶尔会被 Cloudflare 限流 429 */
   if (!cfPath) {
     try {
       cfPath = await downloadCloudflared();
     } catch (e) {
-      console.error('\n[轻账] 公网隧道暂不可用（cloudflared 没准备好）：' + e.message);
-      console.error('        本机和同一 WiFi 照常能记账：' + ORIGIN);
-      console.error('        想开公网：先 winget install --id Cloudflare.cloudflared 再双击 start-ledger.cmd');
-      return;
+      log('cloudflared 没准备好（' + e.message + '），直接试备用通道');
     }
   }
-
-  log('正在建立公网隧道（Cloudflare）…');
-  cf = spawn(cfPath, ['tunnel', '--no-autoupdate', '--url', ORIGIN], {
-    cwd: ROOT, env: process.env, stdio: ['ignore', 'pipe', 'pipe']
-  });
-
-  let announced = false;
-  function onOut(buf) {
-    const text = buf.toString('utf8');
-    if (!announced) {
-      const m = text.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/i);
-      if (m) {
-        announced = true;
-        const url = m[0];
-        try {
-          fs.mkdirSync(DATA_DIR, { recursive: true });
-          fs.writeFileSync(URL_FILE, url + '\n' + new Date().toISOString() + '\n');
-        } catch (e) { /* 写不了也不影响使用 */ }
-        console.log('\n  ==================================================================');
-        console.log('   公网地址已就绪（手机 / 外网用这个打开）：');
-        console.log('');
-        console.log('      ' + url);
-        console.log('');
-        console.log('   打开后：左下角「云同步」→ 选「自建服务器」，地址已自动填好，');
-        console.log('   只填访问口令即可登录。等价的本机地址：' + ORIGIN);
-        console.log('   这个地址每次重启都会变；关掉本窗口即断开公网访问。');
-        console.log('  ==================================================================\n');
-      }
-    }
-    if (VERBOSE) process.stdout.write(text);
+  if (cfPath) {
+    log('正在建立公网隧道（Cloudflare）…');
+    const ok = await runTunnel(
+      'Cloudflare',
+      cfPath,
+      ['tunnel', '--no-autoupdate', '--url', ORIGIN],
+      /https:\/\/[a-z0-9-]+\.trycloudflare\.com/i,
+      25000
+    );
+    if (ok) return;
   }
-  cf.stdout.on('data', onOut);
-  cf.stderr.on('data', (buf) => {
-    onOut(buf);
-    if (!VERBOSE && !announced) {
-      /* 接管前如果出现错误，别让用户干等 */
-      const t = buf.toString('utf8');
-      if (/ERR|error|failed/i.test(t)) process.stderr.write(t);
-    }
-  });
-  cf.on('exit', (code) => {
-    if (stopping) return;
-    log('隧道进程退出（code ' + code + '）' + (announced ? '' : '，未能拿到公网地址'));
-    stop(code || 0);
-  });
 
-  /* 60 秒还没拿到地址就提示一下（不退出，网络慢时还能等到） */
-  setTimeout(() => {
-    if (!announced && !stopping) {
-      log('还没拿到公网地址：检查网络能否访问 Cloudflare，或改用局域网地址 http://本机局域网IP:' + PORT);
-    }
-  }, 60000).unref();
+  /* 2) Tunnelmole：npm 小包（自动安装到 server/bin/tm/），HTTPS 中继、免注册、无提醒页 */
+  let tmEntry = '';
+  try { tmEntry = findTunnelmole() || installTunnelmole(); } catch (e) { log('Tunnelmole 不可用：' + e.message); }
+  if (tmEntry) {
+    log('正在改用备用通道建立公网隧道（Tunnelmole）…');
+    const ok = await runTunnel(
+      'Tunnelmole',
+      process.execPath,
+      [tmEntry, PORT],
+      /https:\/\/[a-z0-9-]+\.tunnelmole\.net/i,
+      30000
+    );
+    if (ok) return;
+  }
+
+  /* 3) Pinggy：用系统自带 ssh，免安装免注册（首次打开有提醒页，免费 1 小时） */
+  const ssh = findSsh();
+  if (ssh) {
+    log('正在改用备用通道建立公网隧道（Pinggy，走系统自带 ssh）…');
+    const host = await pickPinggyIp();
+    if (VERBOSE) log('Pinggy 入口：' + host + '（ssh: ' + ssh + '）');
+    const knownHosts = path.join(os.tmpdir(), 'qz-ssh-kh-' + process.pid);
+    const ok = await runTunnel(
+      'Pinggy',
+      ssh,
+      [
+        '-o', 'BatchMode=yes',
+        '-o', 'StrictHostKeyChecking=accept-new',
+        '-o', 'UserKnownHostsFile=' + knownHosts,
+        '-o', 'ConnectTimeout=12',
+        '-o', 'ExitOnForwardFailure=yes',
+        '-o', 'ServerAliveInterval=30',
+        '-p', '443',
+        '-R0:127.0.0.1:' + PORT,
+        host
+      ],
+      /https:\/\/[a-z0-9-]+\.(?:run\.pinggy-free\.link|free\.pinggy\.net)/i,
+      35000
+    );
+    if (ok) return;
+  } else {
+    log('系统里没找到 ssh，跳过备用通道');
+  }
+
+  /* 三个通道都没成：不退出，本机 + 局域网照常能记账 */
+  log('公网隧道暂时不可用（Cloudflare 被限流，备用通道也没连上）。');
+  log('本机和同一 WiFi 照常可用：' + ORIGIN + ' / http://本机局域网IP:' + PORT);
+  log('不需要公网时，把 ledger.local.env 里的 TUNNEL 改成 0，就不再尝试隧道。');
 }
 
 main().catch(err => {

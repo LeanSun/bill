@@ -23,7 +23,7 @@ console.log('  手机    http://本机局域网IP:' + PORT + '（下面启动日
 console.log('  口令    见 ledger.local.env 或 server\\data\\password.txt');
 if (process.env.GITHUB_TOKEN) console.log('  数据    GitHub 私有仓库 ' + repo + '（令牌只在这台电脑）');
 else console.log('  数据    本机 server\\data');
-if (tunnel) console.log('  公网    开启 Cloudflare 临时隧道，地址见下方输出');
+if (tunnel) console.log('  公网    开启公网隧道（优先 Cloudflare，失败自动换备用通道），地址见下方输出');
 console.log('  关闭此窗口即停止服务。');
 console.log('');
 

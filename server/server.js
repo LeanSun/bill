@@ -355,11 +355,21 @@ const SEC_HEADERS = {
 
 function sendJson(req, res, code, obj) {
   const body = Buffer.from(JSON.stringify(obj));
-  res.writeHead(code, Object.assign({
+  const headers = Object.assign({
     'Content-Type': 'application/json; charset=utf-8',
     'Content-Length': body.length,
     'Cache-Control': 'no-store'
-  }, SEC_HEADERS, corsHeaders(req)));
+  }, SEC_HEADERS, corsHeaders(req));
+  /* 账本全量数据几百 KB，走公网隧道时压一下能快 5 倍以上；浏览器 fetch 自动解压 */
+  if (body.length > 1024 && /\bgzip\b/.test(req.headers['accept-encoding'] || '')) {
+    const gz = zlib.gzipSync(body, { level: 6 });
+    headers['Content-Encoding'] = 'gzip';
+    headers['Content-Length'] = gz.length;
+    headers['Vary'] = 'Accept-Encoding';
+    res.writeHead(code, headers);
+    return res.end(req.method === 'HEAD' ? undefined : gz);
+  }
+  res.writeHead(code, headers);
   res.end(body);
 }
 
@@ -480,8 +490,22 @@ function ghContentUrl(file, withRef) {
 }
 function parseJsonSafe(text) { try { return text ? JSON.parse(text) : null; } catch (e) { return null; } }
 
+/* 国内直连 api.github.com 偶尔会被重置/超时（fetch failed）；读接口多重试几次再报错 */
+async function ghFetchRead(url, opts, tries = 4) {
+  let lastErr;
+  for (let i = 0; i < tries; i++) {
+    try {
+      return await fetch(url, Object.assign({ signal: AbortSignal.timeout(30000) }, opts || {}));
+    } catch (e) {
+      lastErr = e;
+      if (i < tries - 1) await new Promise(r => setTimeout(r, 500 * (i + 1)));
+    }
+  }
+  throw lastErr;
+}
+
 async function ghGet(file) {
-  const r = await fetch(ghContentUrl(file, true), { headers: ghHeaders() });
+  const r = await ghFetchRead(ghContentUrl(file, true), { headers: ghHeaders() });
   if (r.status === 404) return { status: 404, data: null, sha: '' };
   if (!r.ok) {
     const e = new Error('读取 ' + file + ' 失败（GitHub HTTP ' + r.status + '）');
@@ -598,7 +622,8 @@ async function handleApi(req, res, pathname) {
     if (PROXY_MODE) {
       try {
         const snap = await proxyRead();
-        if (snap.error && !snap.seed && !snap.delta.rev) return sendJson(req, res, 502, { error: snap.error });
+        /* 种子文件（全量账本）读取失败时宁可报错让前端重试/回离线副本，也不能悄悄少掉底账 */
+        if (snap.error && !snap.seed) return sendJson(req, res, 502, { error: snap.error });
         return sendJson(req, res, 200, Object.assign({ seed: snap.seed, sha: snap.sha }, snap.delta));
       } catch (e) { return sendJson(req, res, 502, { error: e.message }); }
     }
