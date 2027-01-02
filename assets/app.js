@@ -10,29 +10,23 @@
 
   /* 资源版本：本地静态页每次发布都得换 URL，否则浏览器会拿 max-age=600
      的旧副本 —— 改了样式/脚本却在页面上看不见，多半就是这一层。 */
-  var ASSET_V = '1.23.0';
+  var ASSET_V = '1.24.0';
 
   /* ---------------- 常量 ----------------
      SEED / 年份不再是脚本加载时就算好的常量：私人数据要等门禁脚本
      fetch 完私有仓库才能用。这里先空着，applyDataset() 在 init 前灌进来。 */
-  var SEED = [], SEED_WEIGHTS = {}, PY_MAP = {}, YEARS = [], Y_LAST = 2026;
+  var SEED = [], SEED_WEIGHTS = {}, PY_MAP = {};
   function applyDataset(d) {
     d = d || {};
     SEED = Array.isArray(d.records) ? d.records : [];
     /* 原始 xlsx 里的体重与拼音表：体重作为种子值，用户记录覆盖；拼音只服务搜索 */
     SEED_WEIGHTS = (d.weights && typeof d.weights === 'object') ? d.weights : {};
     PY_MAP = (d.pinyin && typeof d.pinyin === 'object') ? d.pinyin : {};
-    /* 数据里实际出现过的年份，升序。年度分析、对比图、消费日历都从这里取，
-       游客版 SEED 为空 → YEARS 为空 → 年份按钮只剩一个「全部」 */
-    var m = {};
-    SEED.forEach(function (r) {
-      var y = Number(String(r.date || '').slice(0, 4));
-      if (y > 1900) m[y] = true;
-    });
-    YEARS = Object.keys(m).map(Number).sort(function (a, b) { return a - b; });
-    Y_LAST = YEARS[YEARS.length - 1] || 2026;
-    state.calendarYear = Y_LAST;
-    state.calMonth = { year: Y_LAST, month: new Date().getMonth() + 1 };
+    /* v1.24.0：年份列表不再在这里按种子账算死。以前只扫 SEED，本地新记的 2027
+       进不了 YEARS，消费日历的年份条和默认年停在 2026。改由 dataYears() 每次现算，
+       这里只按今天对一次默认值（已选过则不动）。 */
+    if (!state.calendarYear) state.calendarYear = new Date().getFullYear();
+    if (!state.annualYear) state.annualYear = new Date().getFullYear();
   }
   /* 门禁：没连上私有仓库，这台机器上就不该出现任何一条记录。
      判断在 assets/boot.js 里同步算好，这里只读结果。 */
@@ -269,7 +263,7 @@
        gotoToday() 纠正；带 #/calendar 刷新时那句会被跳过，于是同一个网址
        首次打开是今日、刷新却退回月历。把初始值坐实成 day，首帧就不会闪月历。 */
     scale: 'day',
-    calMonth: { year: 2026, month: 11 },
+    calMonth: { year: new Date().getFullYear(), month: new Date().getMonth() + 1 },
     anchorDate: '',
     focusDate: '',
     trendScope: 'both',
@@ -282,7 +276,8 @@
     trendCmp: 'mom',
     ymSum: 'expense',   /* v1.11.4 #14：年历月小计口径 */
     ymSumAuto: true,   /* v1.16.2：口径自动跟随收支筛选方向；用户点过月小计就置 false */
-    calendarYear: Y_LAST,
+    calendarYear: new Date().getFullYear(),
+    annualYear: new Date().getFullYear(),   /* v1.24.0 年度总结默认看今年 */
     filters: { q: '', type: 'all', category: 'all', sub: 'all', weekday: 'all', amount: 'all' },
     editingId: null,
     entryType: 'expense',
@@ -299,7 +294,7 @@
     weightMode: 'daily',   /* v1.15.0：体重 明细 / 月度 */
     /* v1.23.0 随笔：当前选中日、正在看的月份、搜索词（内联编辑态在随笔模块里） */
     notesDay: '',
-    notesCal: { year: 2026, month: 1 },
+    notesCal: { year: new Date().getFullYear(), month: 1 },
     notesQuery: '',
     store: { added: [], edited: {}, deleted: [], weights: {}, weightCleared: [], notes: [], pay: null },
     catColors: {},
@@ -1047,6 +1042,18 @@
     if (state.year === 'all') return list;
     var y = Number(state.year);
     return list.filter(function (r) { return r.year === y; });
+  }
+  /* v1.24.0：年份列表每次现算 —— 种子账 + 本地新增/编辑后的全部记录，再并上今年。
+     以前 YEARS 只在启动时扫一遍 SEED，2027 年新记的账进不了年份条：
+     消费日历、支出构成的年份按钮与默认年都停在 2026。*/
+  function dataYears(withCurrent) {
+    var m = {}, curY = new Date().getFullYear();
+    allRecords().forEach(function (r) {
+      var y = Number(r.year);
+      if (y > 1900) m[y] = true;
+    });
+    if (withCurrent !== false) m[curY] = true;
+    return Object.keys(m).map(Number).sort(function (a, b) { return a - b; });
   }
   function sortedDesc(records) {
     return records.slice().sort(function (a, b) {
@@ -1863,6 +1870,228 @@
     return String(n);
   }
 
+  /* ---------------- 统计页「年度总结」（v1.24.0） ----------------
+     模仿各大平台的年度报告：常驻在总览顶部（收支总览下面），不走弹窗。
+     大数字 + 同比 + 关键词标签、年度进度、12 个月支出柱、年度之最、分类排行、
+     一句话总结；点月份跳到账单当月，点最贵条目跳到当天。年份条现算（含今年），
+     默认今年；「支出」隐私模式下自动去掉收入 / 结余 / 储蓄率。 */
+  function renderAnnual() {
+    var box = $('annualBody');
+    if (!box) return;
+    var now = new Date(), curY = now.getFullYear();
+    var years = dataYears().slice().reverse();
+    if (!state.annualYear || years.indexOf(Number(state.annualYear)) < 0) state.annualYear = years[0] || curY;
+    var ybox = $('annualYear');
+    if (ybox) {
+      var sig = years.join(',');
+      if (ybox.dataset.sig !== sig || !ybox.querySelector('button[data-ay]')) {
+        ybox.dataset.sig = sig;
+        ybox.innerHTML = '<span class="seg-ind" aria-hidden="true"></span>' +
+          years.map(function (yy) { return '<button type="button" data-ay="' + yy + '">' + yy + '</button>'; }).join('');
+      }
+      setSegActive(ybox, 'data-ay', state.annualYear);
+    }
+    var y = Number(state.annualYear) || curY;
+    var isCur = y === curY;
+    var expOnly = state.trendScope === 'expense';
+    var leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+    var dimY = leap ? 366 : 365;
+    var elapsed = isCur
+      ? Math.min(dimY, Math.floor((Date.UTC(curY, now.getMonth(), now.getDate()) - Date.UTC(y, 0, 1)) / 864e5) + 1)
+      : dimY;
+    var recs = allRecords().filter(function (r) { return r.year === y && inStatsScope(r); });
+    var prev = allRecords().filter(function (r) { return r.year === y - 1 && inStatsScope(r); });
+    var sub = $('annualSub');
+    if (sub) sub.textContent = isCur
+      ? ('已过 ' + elapsed + ' / ' + dimY + ' 天 · 每天自动更新')
+      : (y + ' 年 · 全年回顾');
+    var progHTML = '<div class="an-prog" data-tip="' + esc(y + ' 年已过 ' + elapsed + ' / ' + dimY + ' 天') + '">' +
+      '<span class="an-prog-track"><i style="width:' + (elapsed / dimY * 100).toFixed(2) + '%"></i></span>' +
+      '<em>' + elapsed + ' / ' + dimY + ' 天</em></div>';
+    if (!recs.length) {
+      box.innerHTML = '<div class="an-empty">' +
+        '<div class="an-empty-k">' + y + ' 年度总结</div>' +
+        '<b>' + (isCur ? '新的一年才刚开始' : '这一年还没有记账') + '</b>' +
+        '<p>' + (isCur ? '记下第一笔之后，这里会自动长出你的年度报告。' : '切到别的年份看看，或者回到今年。') + '</p>' +
+        progHTML + '</div>';
+      return;
+    }
+    var exp = [], inc = [];
+    recs.forEach(function (r) { if (r.type === 'income') inc.push(r); else exp.push(r); });
+    function sumAmt(list) { var t = 0; list.forEach(function (r) { t += r.amount; }); return round(t); }
+    var totalExp = sumAmt(exp), totalInc = sumAmt(inc);
+    var balance = round(totalInc - totalExp);
+    var rate = totalInc > 0 ? balance / totalInc * 100 : null;
+    /* 今年只过了一部分：拿去年「同一天号之前」的支出比，否则 1 月 2 日会显示「比去年少花 99%」 */
+    var sameCut = isCur ? ((y - 1) + '-' + pad2(now.getMonth() + 1) + '-' + pad2(now.getDate())) : '';
+    var prevCmp = isCur ? prev.filter(function (r) { return String(r.date) <= sameCut; }) : prev;
+    var prevExp = sumAmt(prevCmp.filter(function (r) { return r.type !== 'income'; }));
+    var yoy = prevExp > 0 ? (totalExp - prevExp) / prevExp * 100 : null;
+    var daySet = {}, expDaySet = {};
+    recs.forEach(function (r) {
+      daySet[r.date] = 1;
+      if (r.type !== 'income') expDaySet[r.date] = 1;
+    });
+    var daysWith = Object.keys(daySet).length;
+    var months = [];
+    for (var mi = 0; mi < 12; mi++) months.push({ m: mi + 1, exp: 0, inc: 0, n: 0 });
+    var byCat = {}, byDay = {}, byItem = {}, byWd = [0, 0, 0, 0, 0, 0, 0];
+    var topRec = null;
+    recs.forEach(function (r) {
+      var mm = months[r.month - 1];
+      if (!mm) return;
+      mm.n++;
+      if (r.type === 'income') { mm.inc += r.amount; return; }
+      mm.exp += r.amount;
+      byCat[r.category] = (byCat[r.category] || 0) + r.amount;
+      var k = r.note || r.category;
+      if (!byItem[k]) byItem[k] = { name: k, n: 0, sum: 0 };
+      byItem[k].n++; byItem[k].sum += r.amount;
+      if (!topRec || r.amount > topRec.amount) topRec = r;
+      var wd = new Date(String(r.date) + 'T00:00:00').getDay();
+      if (wd >= 0 && wd <= 6) byWd[wd] += r.amount;
+      byDay[r.date] = (byDay[r.date] || 0) + r.amount;
+    });
+    var cats = Object.keys(byCat).map(function (c) { return { name: c, value: round(byCat[c]) }; })
+      .sort(function (a, b) { return b.value - a.value; });
+    var items = Object.keys(byItem).map(function (k) { return byItem[k]; })
+      .sort(function (a, b) { return b.n - a.n || b.sum - a.sum; });
+    var days = Object.keys(byDay).map(function (k) { return { date: k, value: round(byDay[k]) }; })
+      .sort(function (a, b) { return b.value - a.value; });
+    var peakDay = days[0] || null;
+    var elapsedM = isCur ? now.getMonth() + 1 : 12;
+    var maxM = 0, minM = null, expMonths = 0;
+    months.forEach(function (mm) {
+      mm.exp = round(mm.exp); mm.inc = round(mm.inc);
+      if (mm.m > elapsedM) return;
+      if (mm.exp > 0) expMonths++;
+      if (mm.exp > maxM) maxM = mm.exp;
+      if (mm.exp > 0 && (!minM || mm.exp < minM.exp)) minM = mm;
+    });
+    if (expMonths < 2) minM = null;
+    /* 最长连续记账（按自然日连续，中间断一天重新计） */
+    var dates = Object.keys(daySet).sort();
+    var streak = 0, bestStreak = 0, prevT = null;
+    dates.forEach(function (d) {
+      var t = new Date(d + 'T00:00:00').getTime();
+      if (prevT !== null && Math.round((t - prevT) / 864e5) === 1) streak++; else streak = 1;
+      if (streak > bestStreak) bestStreak = streak;
+      prevT = t;
+    });
+    /* 年度关键词标签：按数据挑 2~4 枚 */
+    var tags = [];
+    if (!expOnly && totalInc > 0 && rate !== null) {
+      if (rate >= 40) tags.push(['存钱高手', 'good']);
+      else if (rate >= 15) tags.push(['小有结余', 'good']);
+      else if (rate >= 0) tags.push(['月光预警', 'warn']);
+      else tags.push(['入不敷出', 'bad']);
+    }
+    if (cats.length) tags.push([cats[0].name + '常客', 'cat']);
+    if (daysWith / dimY >= 0.6) tags.push(['日日有账', 'good']);
+    if (bestStreak >= 7) tags.push(['连记 ' + bestStreak + ' 天', 'cat']);
+    if (topRec && totalExp > 0 && topRec.amount >= (totalExp / Math.max(1, exp.length)) * 4) tags.push(['大额手笔', 'warn']);
+    var wkSum = byWd[0] + byWd[6];
+    if (totalExp > 0) {
+      var wkPct = wkSum / totalExp;
+      if (wkPct >= 0.4) tags.push(['周末玩家', 'cat']);
+      else if (wkPct <= 0.18 && exp.length >= 20) tags.push(['工作日选手', 'cat']);
+    }
+    tags = tags.slice(0, 4);
+    function shortV(v) {
+      if (v >= 10000) return '¥' + (v / 10000).toFixed(v >= 100000 ? 0 : 1) + '万';
+      if (v >= 1000) return '¥' + (v / 1000).toFixed(1) + 'k';
+      return '¥' + Math.round(v);
+    }
+    function dateCn(d) {
+      var p = String(d || '').split('-');
+      return p.length === 3 ? (Number(p[1]) + ' 月 ' + Number(p[2]) + ' 日') : d;
+    }
+    function kv(k, v) { return '<div class="an-kv"><i>' + k + '</i><b>' + v + '</b></div>'; }
+    var yoyHTML = '';
+    if (yoy !== null) {
+      var ycls = yoy > 0.05 ? 'is-up' : yoy < -0.05 ? 'is-down' : 'is-flat';
+      var yarr = yoy > 0.05 ? '▲' : yoy < -0.05 ? '▼' : '＝';
+      yoyHTML = '<em class="an-yoy ' + ycls + '">较 ' + (y - 1) + ' 年' + (isCur ? '同期' : '') + ' ' + yarr + ' ' + Math.abs(yoy).toFixed(1) + '%</em>';
+    } else if (prevCmp.length) {
+      yoyHTML = '<em class="an-yoy is-flat">' + (y - 1) + ' 年' + (isCur ? '同期' : '') + '无支出记录</em>';
+    }
+    var lede = (isCur ? y + ' 年已过去 ' + elapsed + ' 天，' : '') +
+      '你在 ' + daysWith + ' 天里记下 ' + recs.length + ' 笔' +
+      (totalExp > 0 ? '，花掉 ' + fmtBig(totalExp) + '，日均 ' + fmtBig(totalExp / Math.max(1, elapsed)) : '') +
+      (bestStreak > 2 ? '；最长连续记账 ' + bestStreak + ' 天' : '') + '。';
+    var hero = '<section class="an-hero">' +
+      '<div class="an-hero-main">' +
+        '<div class="an-eyebrow"><span>' + y + '</span> · ' + (isCur ? '年度进行中' : '年度账本报告') + '</div>' +
+        '<div class="an-big"><span>' + (isCur ? '今年以来支出' : '全年支出') + '</span><b>' + fmtBig(totalExp) + '</b>' + yoyHTML + '</div>' +
+        '<p class="an-lede">' + esc(lede) + '</p>' +
+        (tags.length ? '<div class="an-tags">' + tags.map(function (t) {
+          return '<span class="an-tag is-' + t[1] + '">' + esc(t[0]) + '</span>';
+        }).join('') + '</div>' : '') +
+      '</div>' +
+      '<div class="an-hero-side">' +
+        (expOnly
+          ? kv('记账天数', daysWith + ' 天') + kv('记账笔数', recs.length + ' 笔') + kv('支出笔均', fmtBig(exp.length ? totalExp / exp.length : 0))
+          : kv('总收入', fmtBig(totalInc)) + kv('净结余', fmtBig(balance)) + kv('储蓄率', rate === null ? '—' : rate.toFixed(1) + '%')) +
+      '</div></section>';
+    var barsHTML = months.map(function (mm) {
+      var future = isCur && mm.m > elapsedM;
+      var h = maxM > 0 ? Math.round(mm.exp / maxM * 100) : 0;
+      var peak = !future && mm.exp > 0 && mm.exp === maxM;
+      var tip = y + ' 年 ' + mm.m + ' 月：支出 ' + fmtBig(mm.exp) +
+        (expOnly ? '' : ' · 收入 ' + fmtBig(mm.inc)) + (mm.n ? ' · ' + mm.n + ' 笔' : ' · 无记录');
+      return '<button type="button" class="an-mcol' + (peak ? ' is-peak' : '') + (future ? ' is-future' : '') + '"' +
+        ' data-an-month="' + mm.m + '" data-tip="' + esc(tip) + '" aria-label="' + esc(tip) + '"' + (future ? ' disabled' : '') + '>' +
+        '<em class="an-mval">' + (peak ? shortV(mm.exp) : '') + '</em>' +
+        '<span class="an-mtrack"><i style="height:' + h + '%"></i></span>' +
+        '<span class="an-mlab">' + mm.m + '</span></button>';
+    }).join('');
+    var monthsPanel = '<div class="an-panel an-months">' +
+      '<div class="an-pttl">月度支出<span>点月份看当月明细</span></div>' +
+      '<div class="an-bars">' + barsHTML + '</div></div>';
+    function factRow(k, main, val, attrs) {
+      var tag = attrs ? 'button type="button"' : 'div';
+      return '<' + tag + ' class="an-fact' + (attrs ? ' is-link' : '') + '"' + (attrs || '') + '>' +
+        '<span class="an-fact-k">' + k + '</span>' +
+        '<span class="an-fact-m">' + esc(main) + '</span>' +
+        '<span class="an-fact-v">' + esc(val) + '</span></' + (attrs ? 'button' : 'div') + '>';
+    }
+    var factsPanel = '<div class="an-panel an-facts">' +
+      '<div class="an-pttl">年度之最</div>' +
+      '<div class="an-factlist">' +
+        factRow('最贵的一天', peakDay ? dateCn(peakDay.date) : '—', peakDay ? fmtBig(peakDay.value) : '', peakDay ? ' data-an-day="' + esc(peakDay.date) + '"' : '') +
+        factRow('最贵的一笔', topRec ? (topRec.note || topRec.category) : '—', topRec ? fmtBig(topRec.amount) : '', topRec ? ' data-an-day="' + esc(topRec.date) + '"' : '') +
+        factRow('最省钱的月份', minM ? minM.m + ' 月' : '—', minM ? fmtBig(minM.exp) : '') +
+        factRow('最常消费', items[0] ? items[0].name : '—', items[0] ? items[0].n + ' 次' : '') +
+        factRow('最长连续记账', bestStreak ? bestStreak + ' 天' : '—', daysWith ? '共 ' + daysWith + ' 天有账' : '') +
+      '</div></div>';
+    var pal = palette();
+    var catMax = cats.length ? cats[0].value : 1;
+    var catsHTML = cats.slice(0, 5).map(function (c) {
+      var col = catColor(pal, c.name);
+      var pct = totalExp > 0 ? c.value / totalExp * 100 : 0;
+      return '<div class="an-cat">' +
+        '<span class="an-cat-n"><i style="background:' + col + '"></i>' + esc(c.name) + '</span>' +
+        '<span class="an-cat-v">' + fmtBig(c.value) + '</span>' +
+        '<span class="an-cat-p">' + pct.toFixed(0) + '%</span>' +
+        '<span class="an-cat-t"><b style="width:' + (c.value / catMax * 100).toFixed(1) + '%;background:' + col + '"></b></span></div>';
+    }).join('');
+    var catsPanel = '<div class="an-panel an-catpanel">' +
+      '<div class="an-pttl">分类排行<span>占全年支出</span></div>' +
+      '<div class="an-cats">' + (catsHTML || '<p class="an-none">还没有支出记录</p>') + '</div></div>';
+    var noteParts = [];
+    noteParts.push(y + ' 年你在 ' + daysWith + ' 天里记了 ' + recs.length + ' 笔账');
+    if (totalExp > 0) {
+      noteParts.push((expOnly ? '' : '收入 ' + fmtBig(totalInc) + '、') + '支出 ' + fmtBig(totalExp) +
+        (isCur ? '' : '，日均 ' + fmtBig(totalExp / dimY)));
+    }
+    if (peakDay) noteParts.push('最贵的一天是 ' + dateCn(peakDay.date) + '（' + fmtBig(peakDay.value) + '）');
+    if (cats.length && totalExp > 0) noteParts.push(cats[0].name + '占支出的 ' + (cats[0].value / totalExp * 100).toFixed(0) + '%');
+    if (!expOnly && yoy !== null) noteParts.push('比 ' + (y - 1) + ' 年' + (isCur ? '同期' : '') + (yoy >= 0 ? '多花 ' : '少花 ') + Math.abs(yoy).toFixed(1) + '%');
+    var noteHTML = '<p class="an-note">' + esc(noteParts.join('，') + '。') + '</p>';
+    box.innerHTML = hero + progHTML +
+      '<div class="an-grid">' + monthsPanel + factsPanel + catsPanel + '</div>' + noteHTML;
+  }
+
   /* v1.11.6 #3：年度最贵的一天 / 最贵的一笔 —— 两个极值榜单，
      纯 DOM 卡，不占 ECharts 实例；数据跟着顶部年份筛选走。 */
   function renderPriciest() {
@@ -2220,6 +2449,8 @@
     if (wy) {
       var yrs = [];
       allKeys.forEach(function (k) { var y = Number(k.slice(0, 4)); if (yrs.indexOf(y) < 0) yrs.push(y); });
+      var curWY = new Date().getFullYear();
+      if (yrs.indexOf(curWY) < 0) yrs.push(curWY);
       yrs.sort(function (a, b) { return b - a; });
       var wsig = 'all,' + yrs.join(',');
       if (wy.dataset.sig !== wsig) {
@@ -2332,10 +2563,8 @@
      根本没有挂载点，不能指望它；这里给这张卡一条独立的年份条。 */
   function fillDonutYears() {
     var box = $('donutYear'); if (!box) return;
-    var years = [];
-    allRecords().forEach(function (r) { var y = Number(r.year); if (y && years.indexOf(y) < 0) years.push(y); });
-    years.sort(function (a, b) { return b - a; });
-    /* v1.15.5：默认年是「当前年」，账本里还没这年的记录时回落到最新一年 */
+    /* v1.24.0：年份现算（含今年与本地新增），不再让 2027 被漏掉 */
+    var years = dataYears().slice().reverse();
     if (state.donutYear !== 'all' && years.indexOf(Number(state.donutYear)) < 0) {
       state.donutYear = years.length ? years[0] : 'all';
     }
@@ -2371,9 +2600,7 @@
      默认选「近 12 月」：它跨年，又固定 12 根柱，柱顶数字排得开。 */
   function fillTrendYears() {
     var box = $('trendYear'); if (!box) return;
-    var years = [];
-    allRecords().forEach(function (r) { var y = Number(r.year); if (y && years.indexOf(y) < 0) years.push(y); });
-    years.sort(function (a, b) { return b - a; });
+    var years = dataYears().slice().reverse();
     var sig = years.join(',');
     if (box.dataset.sig === sig && box.__segUsed) return;
     box.dataset.sig = sig;
@@ -2772,7 +2999,7 @@
       if (bs > 0) { budSum += bs; budN++; }
     }
     var monthBudget = budN ? budSum / budN : 0;
-    var yearFactor = state.donutYear === 'all' ? Math.max(1, YEARS.length) : 1;
+    var yearFactor = state.donutYear === 'all' ? Math.max(1, dataYears(false).length) : 1;
     var budgetBase = monthBudget * 12 * yearFactor;
     /* 近 12 个月各分类的月度合计：给每行画一根迷你折线（第 8 条） */
     var sparkSlots = [], sparkIndex = {};
@@ -2950,8 +3177,29 @@
     }
   }
 
+  /* v1.24.0：消费日历的年份条以前只在 bindEvents 里按静态 YEARS 建一次，
+     新记的 2027 永远补不进来。现在每次渲染现算年份（dataYears 含今年与本地新增），
+     列表没变就只同步选中态，变了才重建按钮。 */
+  function fillCalendarYears() {
+    var box = $('calendarYear'); if (!box) return;
+    var years = dataYears();
+    if (state.calendarYear !== 'all' && years.indexOf(Number(state.calendarYear)) < 0) {
+      state.calendarYear = years[years.length - 1] || new Date().getFullYear();
+    }
+    var sig = years.join(',');
+    if (box.dataset.sig !== sig || !box.querySelector('button[data-cy]')) {
+      box.dataset.sig = sig;
+      box.innerHTML = '<span class="seg-ind" aria-hidden="true"></span>' +
+        years.map(function (yy) {
+          return '<button type="button" data-cy="' + yy + '"' +
+            (Number(state.calendarYear) === yy ? ' class="is-active"' : '') + '>' + yy + '</button>';
+        }).join('');
+    }
+    setSegActive(box, 'data-cy', state.calendarYear);
+  }
   function renderCalendar(p) {
-    var y = state.calendarYear;
+    fillCalendarYears();
+    var y = Number(state.calendarYear) || new Date().getFullYear();
     var data = calendarData(y);
     var vals = data.map(function (d) { return d[1]; }).sort(function (a, b) { return a - b; });
     /* 线性色阶在这份数据上会失效：日均几十、峰值上千，绝大多数格子挤在最低档。
@@ -3523,6 +3771,7 @@
     if (view === 'overview') {
       try { renderCubeOverview(); } catch (e) { warnChart(renderCubeOverview, e); }
       try { renderPriciest(); } catch (e) { warnChart(renderPriciest, e); }
+      try { renderAnnual(); } catch (e) { warnChart(renderAnnual, e); }
     }
     if (!hasEcharts) return;
     var prevMode = RENDER_MODE;
@@ -9094,38 +9343,11 @@
       renderKpis();
       renderTrend(palette());
       renderBalance(palette());
+      try { renderAnnual(); } catch (e2) { /* 年度总结跟着隐私口径重画 */ }
       var balEl = $('chartBalance');
       if (charts.chartBalance && balEl && balEl.offsetWidth) charts.chartBalance.resize();
     });
-    /* 消费日历的年份按钮跟着数据走：补进 2022 / 2023 之后不能再写死三年 */
-    (function () {
-      var box = $('calendarYear');
-      if (!box) return;
-      var want = YEARS.slice();
-      var have = [].map.call(box.querySelectorAll('button'), function (b) { return Number(b.getAttribute('data-cy')); });
-      if (want.length === have.length && want.every(function (y, i) { return y === have[i]; })) {
-        box.style.setProperty('--seg-n', String(Math.max(1, want.length)));
-        var ai = want.indexOf(state.calendarYear); if (ai < 0) ai = want.length - 1;
-        box.style.setProperty('--seg-i', String(Math.max(0, ai)));
-        return;
-      }
-      var ind = box.querySelector('.seg-ind');
-      box.innerHTML = '';
-      if (ind) box.appendChild(ind);
-      want.forEach(function (y) {
-        var b = document.createElement('button');
-        b.type = 'button';
-        b.setAttribute('data-cy', String(y));
-        b.textContent = String(y);
-        if (y === state.calendarYear) b.className = 'is-active';
-        box.appendChild(b);
-      });
-      /* v1.0.65：段数与滑块位置都按实际数据写。--seg-i 不设的话滑块默认停在第 0 段
-         （2022），而当前数据是 2026 —— 这就是"滑块和选中对不上"的根因。 */
-      box.style.setProperty('--seg-n', String(Math.max(1, want.length)));
-      var act = want.indexOf(state.calendarYear); if (act < 0) act = want.length - 1;
-      box.style.setProperty('--seg-i', String(Math.max(0, act)));
-    })();
+
     bindSeg($('calendarYear'), 'data-cy', function (v) {
       state.calendarYear = Number(v);
       renderCalendar(palette());
@@ -9248,6 +9470,20 @@
     bindDonutYear();
     bindDonutMode();
     bindTrendYear();
+    bindSeg($('annualYear'), 'data-ay', function (v) {
+      state.annualYear = Number(v);
+      renderAnnual();
+    });
+    var annualBody = $('annualBody');
+    if (annualBody) annualBody.addEventListener('click', function (e) {
+      var mb = e.target.closest ? e.target.closest('[data-an-month]') : null;
+      if (mb) {
+        jumpToDetail({ reset: true, year: Number(state.annualYear), month: Number(mb.getAttribute('data-an-month')), scale: 'month' });
+        return;
+      }
+      var db = e.target.closest ? e.target.closest('[data-an-day]') : null;
+      if (db) jumpToDay(db.getAttribute('data-an-day'));
+    });
     bindSeg($('weightYear'), 'data-wy', function (v) {
       state.weightYear = v;
       renderCharts('overview', 'instant');
@@ -10310,14 +10546,14 @@
      社保 / 报销各占半宽 —— 分享给别人打开就是这一张。 */
   var DEFAULT_LAYOUT = {
     v: 19,
-    order: ['kpi', 'calheat', 'trend', 'donut', 'balance', 'priciest', 'weight', 'stack', 'top',
+    order: ['kpi', 'annual', 'calheat', 'trend', 'donut', 'balance', 'priciest', 'weight', 'stack', 'top',
       'cubestats', 'cubeyear', 'cubetype',
       'cubebrand', 'cubeprice', 'compyear', 'compprov', 'compprice',
       'salary', 'reimb'],
     spans: {
       /* v1.9.1：趋势卡 4x6 时表头占 78、小结占 73，画布只剩 136px —— 12 根柱子
          挤在里面读不出高低。加高到 8 行，画布回到 250 上下。 */
-      kpi: [12, 3], calheat: [12, 7],
+      kpi: [12, 3], annual: [12, 10], calheat: [12, 7],
       /* v1.12.12：每行跨度之和必须正好 12，否则 dense 流会在行尾留半格空洞。
          行 1 = 趋势 8 + (构成 4 / 结余 4 上下叠)；行 2 = 4+4+4；行 3 = 走势整行。
          v1.15.4：构成改成整行（12 列）× 11 行的月度交叉表 —— 12 个月一次看全，
@@ -10396,6 +10632,12 @@
       (Number(L.spans.donut[1]) === 5 || Number(L.spans.donut[1]) === 6)) {
       L.spans.donut = [12, 11];
     }
+    /* v1.24.0：「年度总结」是新板块，老布局里没有它 —— 插到 kpi 后面常驻，
+       尺寸走 DEFAULT_LAYOUT.spans.annual，其余板块的相对顺序原样保留 */
+    if (Array.isArray(L.order) && L.order.indexOf('annual') < 0) {
+      var ki = L.order.indexOf('kpi');
+      L.order.splice(ki >= 0 ? ki + 1 : 0, 0, 'annual');
+    }
     var byId = {}, i;
     Array.prototype.forEach.call(ovGrid.children, function (el) {
       if (el.dataset && el.dataset.ovId) byId[el.dataset.ovId] = el;
@@ -10458,7 +10700,7 @@
     /* #13/#17 用途分区：给卡片打 group 属性，顶部细条按组染色。
        不插入额外节点，避免打乱 ovGrid.children 的拖拽顺序。 */
     var GROUPS = {
-      kpi: 'money', calheat: 'life', trend: 'money', donut: 'money', balance: 'money',
+      kpi: 'money', annual: 'money', calheat: 'life', trend: 'money', donut: 'money', balance: 'money',
       priciest: 'money', weight: 'life', stack: 'money', top: 'money',
       cubestats: 'cube', cubeyear: 'cube', cubetype: 'cube',
       cubebrand: 'cube', cubeprice: 'cube', compyear: 'cube', compprov: 'cube', compprice: 'cube',
