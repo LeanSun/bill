@@ -948,8 +948,14 @@
   else bind();
 
   /* 调试口子 */
+  /* 布局保存这类明确动作：跳过 PUSH_DELAY 防抖立即推一次，关掉页面也不丢 */
+  function flush() {
+    clearTimeout(pendingPush);
+    if (!connected() || pendingConflict || forcing) return Promise.resolve();
+    return push();
+  }
   window.QZSync = {
-    pull: pull, push: push, forcePush: forcePush, open: open,
+    pull: pull, push: push, forcePush: forcePush, open: open, flush: flush,
     status: function () { return { cfg: cfg, dirty: dirty, conflict: !!pendingConflict, forcing: forcing }; }
   };
 })();

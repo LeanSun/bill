@@ -147,7 +147,8 @@ function cleanLayout(L) {
       ];
     }
   }
-  return { v, order, spans };
+  /* savedAt 随布局一起走：设备间按保存时间取新，避免旧排布覆盖刚调好的布局 */
+  return Object.assign({ v, order, spans }, typeof L.savedAt === 'string' ? { savedAt: L.savedAt.slice(0, 32) } : {});
 }
 /* 随笔：整份存在 state 里跟着账本同步。v1.23.0 起正文是 Markdown 纯文本（md），
    客户端渲染前会先转义；这里只做字段白名单与体积上限，不信任客户端。
@@ -386,7 +387,7 @@ function corsHeaders(req) {
 /* 基础安全响应头：所有响应统一带上。CSP 放行内联脚本（站点大量内联初始化与
    拼接 SVG），主要用来挡住外链脚本/对象/框架嵌套与点击劫持。 */
 const SEC_HEADERS = {
-  'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com http: https:; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'",
+  'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://maru.tw; font-src 'self' data:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com http: https:; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'",
   'Referrer-Policy': 'strict-origin-when-cross-origin',
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'SAMEORIGIN',

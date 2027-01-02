@@ -6679,3 +6679,15 @@ html[data-theme="dark"] .ym-day .ym-note { opacity: .46; }
   .an-tile { padding: 7px 9px 8px; }
   .an-tile b { font-size: var(--fs-md); }
 }
+/* ---- v1.26.0 天页随笔：工具条/底部提示常驻，编辑时只换输入框不跳位 ---- */
+.day-notes .dn-tools {
+  border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
+  background: transparent; padding: 4px 0; margin: -2px 0;
+}
+.day-notes .dn-foot {
+  border-top: 1px solid var(--border); border-bottom: 0;
+  background: transparent; padding: 4px 2px 0; margin: -2px 0 0;
+}
+.dn-item.is-editing { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
+.note-inline.is-bare { border: 0; box-shadow: none; background: transparent; overflow: hidden; }
+.note-inline.is-bare .ni-ta { padding: 0; min-height: 80px; }

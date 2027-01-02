@@ -10,7 +10,7 @@
 
   /* 资源版本：本地静态页每次发布都得换 URL，否则浏览器会拿 max-age=600
      的旧副本 —— 改了样式/脚本却在页面上看不见，多半就是这一层。 */
-  var ASSET_V = '1.25.0';
+  var ASSET_V = '1.26.0';
 
   /* ---------------- 常量 ----------------
      SEED / 年份不再是脚本加载时就算好的常量：私人数据要等门禁脚本
@@ -6328,7 +6328,8 @@
       '<div class="dn-head">' +
       '<div class="dn-title"><h4>随笔</h4><span>Markdown · 点击正文即可编辑，点别处自动保存</span></div>' +
       '<button type="button" class="dn-add" data-note-new="' + key + '">＋ 写随笔</button>' +
-      '</div>';
+      '</div>' +
+      '<div class="ni-tools dn-tools" role="toolbar" aria-label="Markdown 格式">' + noteToolsButtons() + '</div>';
     if (!list.length && !editingNew) {
       html += '<button type="button" class="dn-empty" data-note-new="' + key + '">' +
         '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 19l1-4.2L16.2 4.6a1.8 1.8 0 0 1 2.6 0l.6.6a1.8 1.8 0 0 1 0 2.6L9.2 18 5 19Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M14.8 6l3.2 3.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>' +
@@ -6346,6 +6347,7 @@
       });
       html += '</div>';
     }
+    html += '<div class="ni-foot dn-foot"><span>Esc 取消 · Ctrl/⌘+Enter 完成</span><span class="ni-status" data-ni-status></span></div>';
     html += '</div>';
     return html;
   }
@@ -6473,14 +6475,8 @@
   }
 
   /* ---- 内联 Markdown 编辑器（不弹窗；点别处自动收起并保存） ---- */
-  function noteInlineHTML(host) {
-    var cur = noteInline;
-    if (!cur) return '';
-    var headLbl = cur.isNew ? ('新随笔 · ' + noteDateLabel(cur.date)) : (noteDateLabel(cur.date) + ' · 编辑中');
-    return '<div class="note-inline" data-note-inline="1" data-inline-host="' + esc(host || cur.host) + '">' +
-      '<div class="ni-head"><b>' + esc(headLbl) + '</b><span>Markdown · 点别处自动保存</span></div>' +
-      '<div class="ni-tools" role="toolbar" aria-label="Markdown 格式">' +
-      '<button type="button" data-ni="bold" title="加粗 **文字**">B</button>' +
+  function noteToolsButtons() {
+    return '<button type="button" data-ni="bold" title="加粗 **文字**">B</button>' +
       '<button type="button" data-ni="italic" title="斜体 *文字*"><i>I</i></button>' +
       '<button type="button" data-ni="strike" title="删除线 ~~文字~~"><s>S</s></button>' +
       '<span class="ni-vr" aria-hidden="true"></span>' +
@@ -6494,9 +6490,28 @@
       '<button type="button" data-ni="codeblock" title="代码块 ```">代码块</button>' +
       '<span class="ni-vr" aria-hidden="true"></span>' +
       '<button type="button" data-ni="link" title="插入链接">链接</button>' +
-      '<button type="button" data-ni="image" title="插入图片">图片</button>' +
-      '</div>' +
-      '<textarea class="ni-ta" data-ni-ta rows="4" spellcheck="false" aria-label="随笔内容（Markdown）" placeholder="随手记点什么…支持 Markdown：**加粗**、*斜体*、~~删除线~~、标题、- 列表、1. 序号、&gt; 引用、--- 分割线、`代码`、[链接](https://…)；可直接粘贴或拖入图片">' + esc(cur.draft || '') + '</textarea>' +
+      '<button type="button" data-ni="image" title="插入图片">图片</button>';
+  }
+  function noteInlineHTML(host) {
+    var cur = noteInline;
+    if (!cur) return '';
+    var ta = '<textarea class="ni-ta" data-ni-ta rows="4" spellcheck="false" aria-label="随笔内容（Markdown）" placeholder="随手记点什么…支持 Markdown：**加粗**、*斜体*、~~删除线~~、标题、- 列表、1. 序号、&gt; 引用、--- 分割线、`代码`、[链接](https://…)；可直接粘贴或拖入图片">' + esc(cur.draft || '') + '</textarea>';
+    /* 天页的工具条 / 头 / 脚常驻在 .day-notes 上，编辑时保留同样的 .dn-item-head，
+       只把正文换成输入框，输入框上沿与渲染正文严格对齐、不跳位 */
+    if (host === 'day') {
+      var old = cur.isNew ? null : noteById(cur.id);
+      var headHTML = '<div class="dn-item-head"><span class="dn-time">' +
+        esc(cur.isNew ? (noteDateLabel(cur.date) + ' · 新随笔') : (noteTimeText(old) || '随笔')) + '</span>' +
+        (cur.isNew ? '' : '<span class="nt-acts"><button type="button" class="nt-act is-del" data-note-del="' + esc(cur.id) + '">删除</button></span>') +
+        '</div>';
+      return '<article class="dn-item is-editing" data-note-id="' + esc(cur.id) + '">' + headHTML +
+        '<div class="note-inline is-bare" data-note-inline="1" data-inline-host="day">' + ta + '</div></article>';
+    }
+    var headLbl = cur.isNew ? ('新随笔 · ' + noteDateLabel(cur.date)) : (noteDateLabel(cur.date) + ' · 编辑中');
+    return '<div class="note-inline" data-note-inline="1" data-inline-host="' + esc(host || cur.host) + '">' +
+      '<div class="ni-head"><b>' + esc(headLbl) + '</b><span>Markdown · 点别处自动保存</span></div>' +
+      '<div class="ni-tools" role="toolbar" aria-label="Markdown 格式">' + noteToolsButtons() + '</div>' +
+      ta +
       '<div class="ni-foot"><span>Esc 取消 · Ctrl/⌘+Enter 完成</span><span class="ni-status" data-ni-status></span></div>' +
       '</div>';
   }
@@ -6917,11 +6932,11 @@
       });
     });
     document.addEventListener('mousedown', function (e) {
-      var b = e.target && e.target.closest ? e.target.closest('.note-inline .ni-tools button') : null;
+      var b = e.target && e.target.closest ? e.target.closest('.ni-tools button') : null;
       if (b) e.preventDefault();
     });
     document.addEventListener('click', function (e) {
-      var b = e.target && e.target.closest ? e.target.closest('.note-inline .ni-tools button[data-ni]') : null;
+      var b = e.target && e.target.closest ? e.target.closest('.ni-tools button[data-ni]') : null;
       if (!b) return;
       e.preventDefault();
       noteToolAction(b.getAttribute('data-ni'));
@@ -10776,7 +10791,7 @@
       L.order.splice(ki >= 0 ? ki + 1 : 0, 0, 'annual');
     }
     /* v1.25.0：年度总结加了收支极值与固定支出，老默认跨度 [12,10] 升级到 [12,18] */
-    if (L.spans && Array.isArray(L.spans.annual) && Number(L.spans.annual[1]) <= 10) {
+    if (L.spans && Array.isArray(L.spans.annual) && Number(L.spans.annual[0]) === 12 && Number(L.spans.annual[1]) === 10) {
       L.spans.annual = [12, 18];
     }
     var byId = {}, i;
@@ -10895,6 +10910,7 @@
       state.layout = L;
       writeLayout(L);
       saveStore();                 /* 触发云同步钩子，layout 随 state.json 一起推走 */
+      if (window.QZSync && QZSync.flush) QZSync.flush();   /* 立即推，关页也不丢 */
       toast('布局已保存，并已加入云同步', 'success');
     });
     if (resetBtn) resetBtn.addEventListener('click', function () {
@@ -11490,9 +11506,19 @@
         paintReimbDate();
       }
       if (validLayout(s.layout)) {
-        state.layout = s.layout;
-        writeLayout(s.layout);
-        applyLayout(s.layout);
+        /* v1.26.0：布局按保存时间取新；云端旧排布不能把本地刚调好的Layout冲掉。
+           本地更新时反推一次，保证另一台设备也能拿到这份新排布。 */
+        var curL = readLayout(), inL = s.layout, keepL = curL;
+        var inAt = String(inL.savedAt || ''), curAt = String(curL && curL.savedAt || '');
+        if (!curL) keepL = inL;
+        else if (inAt && curAt) keepL = inAt > curAt ? inL : curL;
+        else if (inAt || !curAt) keepL = inL;
+        state.layout = keepL;
+        writeLayout(keepL);
+        applyLayout(keepL);
+        if (keepL === curL && keepL !== inL && typeof setTimeout === 'function') {
+          setTimeout(function () { if (window.QZSync && QZSync.flush) QZSync.flush(); }, 0);
+        }
       }
       /* 云端内容没变就什么也不做：每分钟轮询不再重建天页、不再重播入场动画 */
       if (changed) { saveStore(); renderAll(); }
