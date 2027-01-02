@@ -256,7 +256,8 @@
       layout: s.layout || null,
       weights: s.weights || {},
       weightCleared: s.weightCleared || [],
-      pay: s.pay || null
+      pay: s.pay || null,
+      notes: s.notes || []
     };
   }
   function hasContent(s) {
@@ -266,6 +267,7 @@
       (s.deleted || []).length > 0 || !!s.layout ||
       Object.keys(s.weights || {}).length > 0 ||
       (s.weightCleared || []).length > 0 ||
+      (s.notes || []).length > 0 ||
       !!s.pay;
   }
 
@@ -812,7 +814,8 @@
           layout: state.layout || null,
           weights: (state.weights && typeof state.weights === 'object') ? state.weights : {},
           weightCleared: Array.isArray(state.weightCleared) ? state.weightCleared : [],
-          pay: state.pay || null
+          pay: state.pay || null,
+          notes: Array.isArray(state.notes) ? state.notes : []
         };
         return ghWrite(next, { sha: cfg.sha }).then(function (res) {
           if (!res.ok) throw new Error(res.summary || res.message || '写入失败');

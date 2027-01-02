@@ -149,7 +149,36 @@ function cleanLayout(L) {
   }
   return { v, order, spans };
 }
-const EMPTY = () => ({ rev: 0, updatedAt: null, added: [], edited: {}, deleted: [], theme: 'light', layout: null, weights: {}, weightCleared: [], pay: null });
+/* 随笔：整份存在 state 里跟着账本同步。内容在白名单里清洗，不信任客户端；
+   图片是内嵌 data URL，单篇与总量都要设上限，防止把 state.json 撑爆。 */
+const NOTE_MAX_TOTAL = 900 * 1024, NOTE_MAX_HTML = 500000, NOTE_MAX_COUNT = 4000;
+function cleanNotes(a) {
+  if (!Array.isArray(a)) return [];
+  const out = [], seen = new Set();
+  let total = 0;
+  for (const n of a) {
+    if (out.length >= NOTE_MAX_COUNT) break;
+    if (!n || typeof n !== 'object') continue;
+    const date = String(n.date || '');
+    if (!RE_WDATE.test(date)) continue;
+    let id = String(n.id || '').replace(/[^A-Za-z0-9_.-]/g, '').slice(0, 48);
+    if (!id) id = 'n' + out.length;
+    if (seen.has(id)) continue;
+    const html = String(n.html == null ? '' : n.html).slice(0, NOTE_MAX_HTML);
+    const text = String(n.text == null ? '' : n.text).slice(0, 20000);
+    const item = {
+      id, date, html, text,
+      created: Number(n.created) || 0, updated: Number(n.updated) || 0
+    };
+    const size = Buffer.byteLength(JSON.stringify(item), 'utf8') + 2;
+    if (total + size > NOTE_MAX_TOTAL) break;
+    total += size;
+    seen.add(id);
+    out.push(item);
+  }
+  return out;
+}
+const EMPTY = () => ({ rev: 0, updatedAt: null, added: [], edited: {}, deleted: [], theme: 'light', layout: null, weights: {}, weightCleared: [], pay: null, notes: [] });
 
 function readState() {
   try {
@@ -165,7 +194,8 @@ function readState() {
       layout: cleanLayout(o.layout),
       weights: cleanWeights(o.weights),
       weightCleared: cleanWeightCleared(o.weightCleared),
-      pay: cleanPay(o.pay)
+      pay: cleanPay(o.pay),
+      notes: cleanNotes(o.notes)
     };
   } catch (e) {
     return EMPTY();
@@ -259,7 +289,8 @@ function validatePayload(body) {
       layout: cleanLayout(body.layout),
       weights: cleanWeights(body.weights),
       weightCleared: cleanWeightCleared(body.weightCleared),
-      pay: cleanPay(body.pay)
+      pay: cleanPay(body.pay),
+      notes: cleanNotes(body.notes)
     }
   };
 }
@@ -556,7 +587,8 @@ async function proxyRead() {
     layout: cleanLayout(st && st.layout),
     weights: cleanWeights(st && st.weights),
     weightCleared: cleanWeightCleared(st && st.weightCleared),
-    pay: cleanPay(st && st.pay)
+    pay: cleanPay(st && st.pay),
+    notes: cleanNotes(st && st.notes)
   };
   return { seed, delta, sha: stateR.sha || '', error: (seedR.err || stateR.err) || '' };
 }

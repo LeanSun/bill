@@ -179,11 +179,13 @@ docker run -d --name qingzhang \
 | GET | `/api/health` | 探活，返回当前 rev 与记录数 |
 | POST | `/api/login` | `{password}` → `{token, exp}` |
 | GET | `/api/state` | 取整份状态 |
-| PUT | `/api/state` | `{rev, added, edited, deleted, theme}`。`rev` 不一致返回 `409` 和服务器当前文档 |
+| PUT | `/api/state` | `{rev, added, edited, deleted, theme, ...}`（另含 `layout` / `weights` / `weightCleared` / `pay` / `notes`）。`rev` 不一致返回 `409` 和服务器当前文档 |
 | GET | `/api/export` | 下载完整备份 JSON |
 | POST | `/api/import` | 整份替换，rev 自增 |
 
 `PUT` 是"全量提交 + 版本号乐观锁"，不是逐条合并：冲突时由前端让你二选一，不做隐式合并。个人多设备场景这样最不容易悄悄丢数据。
+
+随笔（`notes`）与账本同存 `state.json`：服务端 `cleanNotes` 按白名单清洗，只保留 `{id,date,html,text,created,updated}`，单篇 HTML ≤ 500KB、最多 4000 篇、总量按 UTF-8 字节限 900KB（保证 `state.json` 不超过 GitHub Contents API 的 1MB 读取上限）。随笔里的图片是内嵌 data URL，不产生额外文件。
 
 ---
 

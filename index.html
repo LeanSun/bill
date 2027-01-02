@@ -21,7 +21,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='11' fill='%234a6cf7'/%3E%3Crect x='8' y='21' width='6' height='12' rx='2.5' fill='white' opacity='.55'/%3E%3Crect x='17' y='13' width='6' height='20' rx='2.5' fill='white' opacity='.8'/%3E%3Crect x='26' y='7' width='6' height='26' rx='2.5' fill='white'/%3E%3C/svg%3E" data-page-node-id="ljD9H3EvTZuStNxnHHhOfD">
 <title>轻账 · 收支看板</title>
 <link rel="stylesheet" href="assets/ui-select.css?v=1.0.90">
-<link rel="stylesheet" href="assets/styles.css?v=1.21.4" data-page-node-id="PDhu2Eq2DJOfjhIdpPBdYj">
+<link rel="stylesheet" href="assets/styles.css?v=1.22.0" data-page-node-id="PDhu2Eq2DJOfjhIdpPBdYj">
 </head>
 <body class="is-booting" data-page-node-id="tMyPJ5SSZhJcCq6bXrfJH7">
 <script>setTimeout(function(){document.body.classList.remove("is-booting")},3000)</script>
@@ -63,6 +63,10 @@
       <button type="button" class="nav-item" data-view="overview" data-page-node-id="OjHseHeFvqgxqcQGYmxpX3">
         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" data-page-node-id="18pvv5b113qs6WPUci3vGU"><rect x="3" y="3" width="7" height="7" rx="2" stroke="currentColor" stroke-width="1.7" data-page-node-id="9xVrpgtA1cyIUCq9kk3Jbg"/><rect x="14" y="3" width="7" height="7" rx="2" stroke="currentColor" stroke-width="1.7" data-page-node-id="bgoPGdhbGLGWmFrXoZGc3X"/><rect x="3" y="14" width="7" height="7" rx="2" stroke="currentColor" stroke-width="1.7" data-page-node-id="pl8JkE0FUiJyXaI8Y5CRUM"/><rect x="14" y="14" width="7" height="7" rx="2" stroke="currentColor" stroke-width="1.7" data-page-node-id="Yx4A77pFKcGmCpGtvvqpEU"/></svg>
         <span data-page-node-id="9tiN938kGLKFj3qOPVqGmI">统计</span><i class="nav-ind" data-page-node-id="JtZp0VNYUzbUwD3qsrkTQW"></i>
+      </button>
+      <button type="button" class="nav-item" data-view="notes">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 19l1-4.2L16.2 4.6a1.8 1.8 0 0 1 2.6 0l.6.6a1.8 1.8 0 0 1 0 2.6L9.2 18 5 19Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M14.8 6l3.2 3.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        <span>随笔</span><i class="nav-ind"></i>
       </button>
       <span class="nav-group">魔方工作台</span>
       <button type="button" class="nav-item" data-view="cube" data-cube-tab="cubes">
@@ -523,6 +527,41 @@
         </div>
       </section>
 
+      <!-- ============ 随笔：按天记的东西，和账本一起同步 ============ -->
+      <section class="view" id="view-notes" aria-label="随笔">
+        <div class="card nt-toolbar">
+          <div class="nt-nav">
+            <button type="button" class="ct-nav-btn" id="ntPrev" aria-label="上一月" title="上一月">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m15 6-6 6 6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <h2 class="nt-title" id="ntTitle">2027年 1月</h2>
+            <button type="button" class="ct-nav-btn" id="ntNext" aria-label="下一月" title="下一月">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <button type="button" class="nt-today" id="ntToday" title="回到本月">回到本月</button>
+          </div>
+          <span class="nt-stats" id="ntStats" aria-live="polite">当月 0 篇 · 0 天</span>
+          <div class="nt-right">
+            <div class="search-field nt-search">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="1.7"/><path d="m16 16 4 4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+              <input type="search" id="ntSearch" placeholder="搜索随笔内容 / 链接 / 日期" autocomplete="off" aria-label="搜索随笔" title="空格分隔多个词；按 / 聚焦">
+            </div>
+            <button type="button" class="btn btn-primary nt-add" id="ntAddBtn">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+              <span>写随笔</span>
+            </button>
+          </div>
+        </div>
+        <div class="nt-layout" id="ntLayout">
+          <div class="card nt-cal-card">
+            <div class="nt-weekhead" aria-hidden="true"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
+            <div class="nt-grid" id="ntGrid"></div>
+          </div>
+          <aside class="card nt-side" id="ntSide" aria-live="polite"></aside>
+        </div>
+        <div class="card nt-results" id="ntResults" hidden></div>
+      </section>
+
       <!-- ============ 魔方统计：独立子应用，数据只存 cubeLedger_v1 ============ -->
       <section class="view" id="view-cube" aria-label="魔方统计">
         <div class="cube-loading" id="cubeLoading"><span class="cube-spin" aria-hidden="true"></span>正在载入魔方数据…</div>
@@ -607,6 +646,46 @@
       </div>
     </form>
   </div>
+</div>
+
+<!-- ============ 随笔编辑 ============ -->
+<div class="modal-backdrop" id="noteBackdrop" hidden>
+  <div class="modal note-modal" role="dialog" aria-modal="true" aria-labelledby="noteModalTitle">
+    <div class="modal-head">
+      <div><h2 id="noteModalTitle">写随笔</h2><p id="noteModalDesc">随手记点什么，可以贴图、插链接。</p></div>
+      <button type="button" class="icon-btn" id="noteClose" aria-label="关闭">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <div class="note-meta">
+      <label class="note-date-field"><span>日期</span><input type="date" id="noteDate"></label>
+      <span class="note-pics" id="notePics">支持粘贴图片、拖入图片或输入链接</span>
+    </div>
+    <div class="note-tools" role="toolbar" aria-label="随笔格式">
+      <button type="button" data-nc="bold" title="加粗" aria-label="加粗"><b>B</b></button>
+      <button type="button" data-nc="italic" title="斜体" aria-label="斜体"><i>I</i></button>
+      <button type="button" data-nc="underline" title="下划线" aria-label="下划线"><u>U</u></button>
+      <span class="note-tools-vr" aria-hidden="true"></span>
+      <button type="button" data-nc="ul" title="无序列表" aria-label="无序列表">• 列表</button>
+      <button type="button" data-nc="ol" title="有序列表" aria-label="有序列表">1. 列表</button>
+      <button type="button" data-nc="quote" title="引用" aria-label="引用">“ 引用</button>
+      <span class="note-tools-vr" aria-hidden="true"></span>
+      <button type="button" data-nc="link" title="插入链接" aria-label="插入链接">链接</button>
+      <button type="button" data-nc="image" title="插入图片" aria-label="插入图片">图片</button>
+    </div>
+    <div class="note-editor is-empty" id="noteEditor" contenteditable="true" role="textbox" aria-multiline="true" aria-label="随笔内容" spellcheck="false" data-placeholder="随手记点什么… 可粘贴图片、拖入图片、输入链接"></div>
+    <input type="file" id="noteFile" accept="image/*" multiple hidden>
+    <p class="form-error" id="noteError" hidden></p>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-ghost" id="noteCancel">取消</button>
+      <button type="button" class="btn btn-primary" id="noteSave">保存</button>
+      <button type="button" class="btn btn-danger" id="noteDelete" hidden>删除</button>
+    </div>
+  </div>
+</div>
+
+<div class="note-lightbox" id="noteLightbox" hidden role="dialog" aria-modal="true" aria-label="查看图片">
+  <img id="noteLightboxImg" alt="">
 </div>
 
 <!-- ============ 删除确认 ============ -->
@@ -803,7 +882,7 @@
       <svg viewBox="0 0 24 24" fill="none"><path d="M20 11a8 8 0 1 0-2.3 6.6M20 5v6h-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </span>
     <span class="ub-text">
-      <b id="ubTitle">有新版本可用<i class="ub-ver" id="ubVer">v1.21.4</i></b>
+      <b id="ubTitle">有新版本可用<i class="ub-ver" id="ubVer">v1.22.0</i></b>
       <em>按 <kbd>Enter</kbd> 立即刷新，账目和设置都不会丢</em>
     </span>
     <button type="button" class="ub-btn" id="updateNow">立即刷新</button>
@@ -814,12 +893,12 @@
 </div>
 
 <script src="assets/echarts.min.js?v=1.0.90" defer></script>
-<script src="assets/vault.js?v=1.21.4"></script>
-<script src="assets/boot.js?v=1.21.4"></script>
+<script src="assets/vault.js?v=1.22.0"></script>
+<script src="assets/boot.js?v=1.22.0"></script>
 <script src="assets/ui-select.js?v=1.0.90"></script>
-<script src="assets/app.js?v=1.21.4"></script>
+<script src="assets/app.js?v=1.22.0"></script>
 <script>window.addEventListener("load",function(){try{UISelect.init()}catch(e){}});</script>
-<script src="assets/sync.js?v=1.21.4"></script>
+<script src="assets/sync.js?v=1.22.0"></script>
 <script>
 /* 离线加速 + 换版提示（v1.14.0 重写这一段）
    静态资源走本地缓存，页面本身始终取最新（详见 sw.js 顶部说明）。
